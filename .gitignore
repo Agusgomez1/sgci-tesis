@@ -1,0 +1,58 @@
+# Variables de entorno y secretos locales
+.env
+.env.*
+!.env.example
+!.env.*.example
+.secrets/
+secrets/
+credentials/
+.aws/
+.ssh/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Dependencias y caches
+node_modules/
+.pnpm-store/
+.yarn/cache/
+.cache/
+
+# Compilaciones y artefactos generados
+dist/
+build/
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+*.tsbuildinfo
+.expo/
+web-build/
+.gradle/
+*.apk
+*.aab
+*.ipa
+
+# Datos, respaldos y registros locales
+.local/
+pgdata/
+backups/
+*.dump
+*.backup
+*.sqlite
+*.sqlite3
+*.db
+*.log
+
+# Archivos temporales del entorno de trabajo
+tmp/
+temp/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
