@@ -33,11 +33,12 @@ test('persistencia y proceso contra PostgreSQL real', { timeout: 60000 }, async 
   const first = '0001_ars_amount.sql';
   const second = '0002_failure.sql';
   const authMigration = '0002_authentication.sql';
+  const cashierMigration = '0003_cashier_default.sql';
   const original = await readFile(new URL('../../migrations/0001_ars_amount.sql', import.meta.url), 'utf8');
   await writeFile(join(fixture, first), original);
   await writeFile(join(fixture, second), 'CREATE TABLE sgci.partial (id integer); SELECT 1 / 0;');
   t.after(async () => {
-    for (const name of [first, second, authMigration]) {
+    for (const name of [first, second, authMigration, cashierMigration]) {
       try { await unlink(join(fixture, name)); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     }
@@ -49,17 +50,18 @@ test('persistencia y proceso contra PostgreSQL real', { timeout: 60000 }, async 
     await assert.rejects(applyMigrations(pool, directory), { code: '22012' });
     assert.equal((await pool.query("SELECT to_regnamespace('sgci') AS schema")).rows[0].schema, null);
     const applied = await Promise.all([applyMigrations(pool), applyMigrations(pool)]);
-    assert.deepEqual(applied.flat(), [first, '0002_authentication.sql']);
+    assert.deepEqual(applied.flat(), [first, authMigration, cashierMigration]);
     assert.deepEqual(await applyMigrations(pool), []);
     await verifyMigrations(pool);
     await writeFile(join(fixture, first), original.replace(/\r?\n/g, '\r\n'));
     // Rebuild the fixture with all applied migrations, preserving CRLF on the first.
     await unlink(join(fixture, second));
     await writeFile(join(fixture, authMigration), await readFile(new URL(`../../migrations/${authMigration}`, import.meta.url)));
+    await writeFile(join(fixture, cashierMigration), await readFile(new URL(`../../migrations/${cashierMigration}`, import.meta.url)));
     assert.deepEqual(await applyMigrations(pool, directory), []);
     await writeFile(join(fixture, first), original + '\n-- changed after application');
     await assert.rejects(applyMigrations(pool, directory), /historial/);
-    assert.equal((await pool.query('SELECT count(*) FROM sgci.schema_migrations')).rows[0].count, '2');
+    assert.equal((await pool.query('SELECT count(*) FROM sgci.schema_migrations')).rows[0].count, '3');
   });
 
   await t.test('ARS, DATE e instantes conservan precisión; PostgreSQL rechaza fracciones de centavo y no finitos', async () => {

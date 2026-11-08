@@ -2,6 +2,7 @@ import type { ErrorRequestHandler } from 'express';
 
 const errors = {
   INVALID_INPUT: { status: 400, message: 'Los datos ingresados no son válidos.' },
+  USERNAME_TAKEN: { status: 409, message: 'El nombre de usuario ya está en uso.' },
   AUTH_FAILED: { status: 401, message: 'No se pudo iniciar sesión con las credenciales ingresadas.' },
   UNAUTHENTICATED: { status: 401, message: 'Se requiere una sesión vigente.' },
   FORBIDDEN: { status: 403, message: 'Acceso no autorizado.' },

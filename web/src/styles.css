@@ -62,6 +62,20 @@ footer { display: flex; gap: 20px; justify-content: space-between; max-width: 11
 .session-identity { margin-left: auto; display: flex; align-items: center; gap: 20px; font-size: 14px; }
 .session-identity span { max-width: 220px; overflow-wrap: anywhere; }
 .session-identity small { display: block; font-size: 12px; color: #596d67; }
+.cashier-toolbar, .cashier-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 20px 0; }
+.cashier-actions { gap: 8px; margin: 0; }
+.cashier-actions button { font-size: 13px; padding: 8px 10px; }
+.cashier-list, .cashier-editor { background: white; border: 1px solid #dce5df; border-radius: 12px; padding: 24px; margin-top: 24px; }
+.cashier-editor form { max-width: 560px; display: grid; gap: 10px; }
+.cashier-editor label { font-weight: 600; }
+.cashier-editor input { font: inherit; padding: 10px; border: 1px solid #8da49b; border-radius: 6px; width: 100%; }
+.cashier-editor form > p { font-size: 13px; }
+.table-scroll { overflow-x: auto; }
+.cashier-list table { width: 100%; border-collapse: collapse; text-align: left; }
+.cashier-list th, .cashier-list td { padding: 16px 12px; border-bottom: 1px solid #dce5df; overflow-wrap: anywhere; }
+.cashier-list td:first-child { min-width: 120px; }
+.cashier-list th { font-size: 13px; color: #596d67; }
+.inactive { color: #735322; background: #fbefd9; }
 @media (max-width: 800px) {
   .header-inner { gap: 24px; padding: 16px 24px; flex-wrap: wrap; }
   .stage { display: none; }

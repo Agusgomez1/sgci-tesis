@@ -31,6 +31,7 @@ try {
     await pool.query(`GRANT USAGE ON SCHEMA sgci TO "${appUser}"`);
     await pool.query(`GRANT SELECT ON sgci.users, sgci.schema_migrations TO "${appUser}"`);
     await pool.query(`GRANT UPDATE(id) ON sgci.users TO "${appUser}"`);
+    await pool.query(`GRANT INSERT(id,username,display_name,password_hash), UPDATE(username,display_name,active,password_hash) ON sgci.users TO "${appUser}"`);
     await pool.query(`GRANT SELECT, INSERT, UPDATE ON sgci.sessions, sgci.login_limits TO "${appUser}"`);
     process.stdout.write(JSON.stringify({ password }));
   } else if (action === 'deactivate') {

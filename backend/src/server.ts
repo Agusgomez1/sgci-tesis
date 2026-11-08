@@ -8,6 +8,7 @@ import { readAuthConfig } from './auth/config.ts';
 import { AuthService } from './auth/service.ts';
 import { createAuthRoutes } from './auth/http.ts';
 import { createRoutes } from './http/routes.ts';
+import { createCashierRoutes } from './cashiers/http.ts';
 
 let pool: Pool | undefined;
 let databaseClosing: Promise<void> | undefined;
@@ -18,7 +19,9 @@ try {
   await verifyMigrations(pool);
   const authConfig = readAuthConfig(process.env);
   const routes = createRoutes();
-  routes.use(createAuthRoutes(new AuthService(pool, authConfig)));
+  const auth = new AuthService(pool, authConfig);
+  routes.use(createAuthRoutes(auth));
+  routes.use(createCashierRoutes(auth));
   const app = createApp(routes);
   app.set('trust proxy', authConfig.trustedProxy ?? false);
   app.set('env', config.environment);
