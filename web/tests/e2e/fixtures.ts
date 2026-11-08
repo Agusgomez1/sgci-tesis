@@ -1,14 +1,26 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { test as base } from '@playwright/test';
 
 // Only starts/stops the child created here; never stops an existing backend.
-export const test = base.extend<{ backend: { stop: () => Promise<void> } }>({
-  backend: async ({ request }, provide) => {
+export function authData(action: 'prepare' | 'deactivate' | 'expire-idle' | 'expire-absolute') {
+  return execFileSync(process.execPath, [fileURLToPath(new URL('./auth-database.mjs', import.meta.url)), action],
+    { encoding: 'utf8', windowsHide: true, timeout: 15000 });
+}
+
+export const test = base.extend<{ backend: { stop: () => Promise<void> }; credentials: { password: string } }>({
+  // Playwright requires destructuring to identify fixture dependencies; this fixture has none.
+  // eslint-disable-next-line no-empty-pattern
+  credentials: async ({}, provide) => {
+    const credentials = JSON.parse(authData('prepare')) as { password: string };
+    await provide(credentials);
+  },
+  backend: async ({ request, credentials }, provide) => {
+    void credentials;
     const child = spawn(process.execPath, ['--env-file-if-exists=.env', 'src/server.ts'], {
       cwd: fileURLToPath(new URL('../../../backend/', import.meta.url)),
-      env: { ...process.env, NODE_ENV: 'test', HOST: '127.0.0.1', PORT: '3187', AUTH_WEB_ORIGIN: 'http://localhost:5179' },
+      env: { ...process.env, NODE_ENV: 'test', HOST: '127.0.0.1', PORT: '3187', AUTH_WEB_ORIGIN: 'http://127.0.0.1:5179' },
       stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
     });
     const stop = async () => {

@@ -48,6 +48,20 @@ p { color: #596d67; margin: 0; }
 .detail, .checked-at { font-size: 12px; }
 .checked-at { grid-column: 2 / -1; color: #65766e; border-top: 1px solid #e6ece8; padding-top: 20px; }
 footer { display: flex; gap: 20px; justify-content: space-between; max-width: 1160px; width: 100%; margin: auto; padding: 24px 32px; border-top: 1px solid #dce4df; color: #66796f; font-size: 12px; }
+.login-panel { max-width: 460px; margin: 0 auto; padding: 32px; background: white; border: 1px solid #dce5df; border-radius: 16px; }
+.login-panel h1 { font-size: 32px; }
+.login-panel form { display: grid; gap: 10px; margin-top: 24px; }
+.login-panel label { font-weight: 600; font-size: 14px; }
+.login-panel input { width: 100%; min-height: 46px; border: 1px solid #8da49b; border-radius: 6px; padding: 10px 12px; font: inherit; color: inherit; background: white; margin-bottom: 8px; }
+.login-panel input:disabled { background: #f4f6f5; }
+.login-panel button[type=submit] { justify-content: center; margin-top: 8px; }
+.session-message { background: #f3f5ed; border-left: 3px solid #849a6f; border-radius: 4px; padding: 14px 16px; margin-top: 20px; font-size: 14px; }
+.session-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+.secondary { background: white; color: #226d60; padding: 8px 14px; }
+.secondary:hover:not(:disabled) { background: #edf2f0; }
+.session-identity { margin-left: auto; display: flex; align-items: center; gap: 20px; font-size: 14px; }
+.session-identity span { max-width: 220px; overflow-wrap: anywhere; }
+.session-identity small { display: block; font-size: 12px; color: #596d67; }
 @media (max-width: 800px) {
   .header-inner { gap: 24px; padding: 16px 24px; flex-wrap: wrap; }
   .stage { display: none; }

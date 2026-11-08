@@ -5,9 +5,9 @@ test('navegación y disponibilidad contra backend real, sin desbordes ni errores
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'La base de tu gestión comercial.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('inicio.png'), fullPage: true });
-  await page.getByRole('link', { name: 'Comprobar conexión' }).click();
+  await page.getByRole('link', { name: 'Conexión', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Servicio disponible' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Conexión', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.screenshot({ path: info.outputPath('conexion.png'), fullPage: true });
@@ -17,7 +17,7 @@ test('navegación y disponibilidad contra backend real, sin desbordes ni errores
   await expect(page.getByRole('main')).toBeFocused();
   await expect(page.getByRole('heading', { name: 'Estado del servicio' })).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'La base de tu gestión comercial.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
   expect(errors).toEqual([]);
   console.info(`Navegador verificado: ${info.project.name} ${browser.version()}`);
 });
@@ -83,5 +83,5 @@ test('ruta desconocida permite regresar al inicio', async ({ page }) => {
   await page.goto('/#/no-existe');
   await expect(page.getByRole('heading', { name: 'Página no encontrada' })).toBeVisible();
   await page.getByRole('link', { name: 'Volver al inicio' }).click();
-  await expect(page.getByRole('heading', { name: 'La base de tu gestión comercial.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
 });
