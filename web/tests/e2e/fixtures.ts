@@ -8,7 +8,7 @@ export const test = base.extend<{ backend: { stop: () => Promise<void> } }>({
   backend: async ({ request }, provide) => {
     const child = spawn(process.execPath, ['--env-file-if-exists=.env', 'src/server.ts'], {
       cwd: fileURLToPath(new URL('../../../backend/', import.meta.url)),
-      env: { ...process.env, NODE_ENV: 'test', HOST: '127.0.0.1', PORT: '3187' },
+      env: { ...process.env, NODE_ENV: 'test', HOST: '127.0.0.1', PORT: '3187', AUTH_WEB_ORIGIN: 'http://localhost:5179' },
       stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
     });
     const stop = async () => {

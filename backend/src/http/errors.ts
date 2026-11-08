@@ -1,6 +1,12 @@
 import type { ErrorRequestHandler } from 'express';
 
 const errors = {
+  INVALID_INPUT: { status: 400, message: 'Los datos ingresados no son válidos.' },
+  AUTH_FAILED: { status: 401, message: 'No se pudo iniciar sesión con las credenciales ingresadas.' },
+  UNAUTHENTICATED: { status: 401, message: 'Se requiere una sesión vigente.' },
+  FORBIDDEN: { status: 403, message: 'Acceso no autorizado.' },
+  AUTH_THROTTLED: { status: 429, message: 'Acceso temporalmente limitado. Intentá nuevamente más tarde.' },
+  AUTH_BUSY: { status: 503, message: 'Autenticación temporalmente no disponible.' },
   INVALID_JSON: { status: 400, message: 'El cuerpo debe contener un objeto o arreglo JSON válido.' },
   NOT_FOUND: { status: 404, message: 'Recurso no encontrado.' },
   PAYLOAD_TOO_LARGE: { status: 413, message: 'El cuerpo supera el tamaño permitido.' },

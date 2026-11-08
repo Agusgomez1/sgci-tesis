@@ -14,6 +14,7 @@
     "test": "node --test tests/*.test.ts",
     "test:integration": "node --env-file-if-exists=.env.test --test --test-concurrency=1 tests/integration/*.test.ts",
     "db:migrate": "node --env-file-if-exists=.env.migrate src/db/migrate.ts",
+    "admin:create": "node --env-file-if-exists=.env.migrate --env-file-if-exists=.env.bootstrap src/auth/bootstrap.ts",
     "lint": "eslint src tests --max-warnings=0",
     "typecheck": "tsc --noEmit"
   },

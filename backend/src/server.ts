@@ -4,6 +4,10 @@ import { readDatabaseConfig } from './db/config.ts';
 import { verifyMigrations } from './db/migrations.ts';
 import { createDatabasePool } from './db/pool.ts';
 import type { Pool } from 'pg';
+import { readAuthConfig } from './auth/config.ts';
+import { AuthService } from './auth/service.ts';
+import { createAuthRoutes } from './auth/http.ts';
+import { createRoutes } from './http/routes.ts';
 
 let pool: Pool | undefined;
 let databaseClosing: Promise<void> | undefined;
@@ -12,7 +16,11 @@ try {
   const config = readConfig(process.env);
   pool = createDatabasePool(readDatabaseConfig(process.env));
   await verifyMigrations(pool);
-  const app = createApp();
+  const authConfig = readAuthConfig(process.env);
+  const routes = createRoutes();
+  routes.use(createAuthRoutes(new AuthService(pool, authConfig)));
+  const app = createApp(routes);
+  app.set('trust proxy', authConfig.trustedProxy ?? false);
   app.set('env', config.environment);
   const server = app.listen(config.port, config.host);
   server.once('listening', () => {
