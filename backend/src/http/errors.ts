@@ -1,0 +1,52 @@
+import type { ErrorRequestHandler } from 'express';
+
+const errors = {
+  INVALID_JSON: { status: 400, message: 'El cuerpo debe contener un objeto o arreglo JSON válido.' },
+  NOT_FOUND: { status: 404, message: 'Recurso no encontrado.' },
+  PAYLOAD_TOO_LARGE: { status: 413, message: 'El cuerpo supera el tamaño permitido.' },
+  UNSUPPORTED_ENCODING: { status: 415, message: 'La codificación del cuerpo no está admitida.' },
+  INTERNAL_ERROR: { status: 500, message: 'Ocurrió un error interno.' },
+} as const;
+
+type ErrorCode = keyof typeof errors;
+export type ErrorReporter = (requestId: string) => void;
+
+export class HttpError extends Error {
+  readonly code: ErrorCode;
+
+  constructor(code: ErrorCode) {
+    super(errors[code].message);
+    this.name = 'HttpError';
+    this.code = code;
+  }
+}
+
+function classifyError(error: unknown): ErrorCode {
+  if (error instanceof HttpError) return error.code;
+  if (typeof error === 'object' && error !== null && 'type' in error) {
+    if (error.type === 'entity.parse.failed') return 'INVALID_JSON';
+    if (error.type === 'entity.too.large') return 'PAYLOAD_TOO_LARGE';
+    if (error.type === 'encoding.unsupported' || error.type === 'charset.unsupported') {
+      return 'UNSUPPORTED_ENCODING';
+    }
+  }
+  return 'INTERNAL_ERROR';
+}
+
+function reportUnexpectedError(requestId: string): void {
+  console.error(JSON.stringify({ level: 'error', code: 'INTERNAL_ERROR', requestId }));
+}
+
+export function errorHandler(report: ErrorReporter = reportUnexpectedError): ErrorRequestHandler {
+  return (error: unknown, _req, res, _next) => {
+    const code = classifyError(error);
+    const requestId = String(res.getHeader('X-Request-Id'));
+    if (code === 'INTERNAL_ERROR') report(requestId);
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    const { status, message } = errors[code];
+    res.status(status).json({ error: { code, message, requestId } });
+  };
+}

@@ -1,0 +1,23 @@
+import { randomUUID } from 'node:crypto';
+import express from 'express';
+import type { Router } from 'express';
+import { errorHandler, HttpError } from './http/errors.ts';
+import type { ErrorReporter } from './http/errors.ts';
+import { createRoutes } from './http/routes.ts';
+
+export function createApp(routes: Router = createRoutes(), reportError?: ErrorReporter) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.disable('etag');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Request-Id', randomUUID());
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
+  app.use(express.json({ limit: '100kb', strict: true, inflate: false }));
+  app.use('/api', routes);
+  app.use((_req, _res, next) => next(new HttpError('NOT_FOUND')));
+  app.use(errorHandler(reportError));
+  return app;
+}
