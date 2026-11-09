@@ -76,6 +76,24 @@ footer { display: flex; gap: 20px; justify-content: space-between; max-width: 11
 .cashier-list td:first-child { min-width: 120px; }
 .cashier-list th { font-size: 13px; color: #596d67; }
 .inactive { color: #735322; background: #fbefd9; }
+.product-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 20px 0; }
+.product-panel { background: white; border: 1px solid #dce5df; border-radius: 12px; padding: 28px; margin-top: 24px; }
+.product-table { width: 100%; border-collapse: collapse; text-align: left; }
+.product-table th, .product-table td { padding: 16px 10px; border-bottom: 1px solid #dce5df; overflow-wrap: anywhere; max-width: 230px; }
+.product-table th { font-size: 13px; color: #596d67; }
+.product-table button { font-size: 13px; padding: 8px 12px; white-space: nowrap; }
+.product-price { font-variant-numeric: tabular-nums; }
+.product-details { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 14px 24px; }
+.product-details dt { color: #596d67; }
+.product-details dd { margin: 0; overflow-wrap: anywhere; }
+.product-description { white-space: pre-wrap; }
+.product-panel h2 { overflow-wrap: anywhere; }
+.product-form { display: grid; gap: 10px; max-width: 620px; margin-top: 24px; }
+.product-form label { font-weight: 600; }
+.product-form input, .product-form textarea { font: inherit; color: inherit; padding: 10px; border: 1px solid #8da49b; border-radius: 6px; width: 100%; }
+.product-form textarea { resize: vertical; }
+.product-form > p { font-size: 13px; margin-bottom: 10px; }
+.product-form input:disabled, .product-form textarea:disabled { background: #f4f6f5; }
 @media (max-width: 800px) {
   .header-inner { gap: 24px; padding: 16px 24px; flex-wrap: wrap; }
   .stage { display: none; }

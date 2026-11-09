@@ -20,6 +20,8 @@ try {
   const action = process.argv[2];
   if (action === 'prepare') {
     await applyMigrations(pool);
+    // Disposable fixture reset only; product deletion remains forbidden in the application.
+    await pool.query('TRUNCATE sgci.products');
     await pool.query('DELETE FROM sgci.sessions');
     await pool.query('DELETE FROM sgci.login_limits');
     await pool.query('DELETE FROM sgci.users');
@@ -33,7 +35,19 @@ try {
     await pool.query(`GRANT UPDATE(id) ON sgci.users TO "${appUser}"`);
     await pool.query(`GRANT INSERT(id,username,display_name,password_hash), UPDATE(username,display_name,active,password_hash) ON sgci.users TO "${appUser}"`);
     await pool.query(`GRANT SELECT, INSERT, UPDATE ON sgci.sessions, sgci.login_limits TO "${appUser}"`);
+    await pool.query(`GRANT SELECT ON sgci.products TO "${appUser}"`);
+    await pool.query(`GRANT INSERT(id,code,name,description,price,minimum_stock), UPDATE(code,name,description,price,minimum_stock,active) ON sgci.products TO "${appUser}"`);
     process.stdout.write(JSON.stringify({ password }));
+  } else if (action === 'products') {
+    await pool.query(`INSERT INTO sgci.products (id,code,name,description,price,minimum_stock,stock,active) VALUES
+      ('00000000-0000-0000-0000-000000000001','ACT-01','Producto activo','Descripción de prueba',1234.50,3,7,true),
+      ('00000000-0000-0000-0000-000000000002','INA-01','Producto inactivo','Historia conservada',15.20,0,5,false)`);
+  } else if (action === 'products-pages') {
+    await pool.query(`INSERT INTO sgci.products (id,code,name,description,price,minimum_stock)
+      SELECT ('10000000-0000-0000-0000-' || lpad(n::text,12,'0'))::uuid,
+      'P-' || lpad(n::text,3,'0'), 'Producto ' || n, '', 1.25, 0 FROM generate_series(1,101) n`);
+  } else if (action === 'hide-product') {
+    await pool.query("UPDATE sgci.products SET active=false WHERE code='ACT-01'");
   } else if (action === 'deactivate') {
     await pool.query("UPDATE sgci.users SET active = false WHERE username = 'e2e.cajero'");
   } else if (action === 'expire-idle') {

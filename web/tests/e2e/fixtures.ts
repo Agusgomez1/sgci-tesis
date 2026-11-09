@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test as base } from '@playwright/test';
 
 // Only starts/stops the child created here; never stops an existing backend.
-export function authData(action: 'prepare' | 'deactivate' | 'expire-idle' | 'expire-absolute') {
+export function authData(action: 'prepare' | 'deactivate' | 'expire-idle' | 'expire-absolute' | 'products' | 'products-pages' | 'hide-product') {
   return execFileSync(process.execPath, [fileURLToPath(new URL('./auth-database.mjs', import.meta.url)), action],
     { encoding: 'utf8', windowsHide: true, timeout: 15000 });
 }

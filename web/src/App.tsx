@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { Availability } from './Availability.tsx';
 import { SessionPanel, useSession } from './Session.tsx';
 import { Cashiers } from './Cashiers.tsx';
+import { Products } from './Products.tsx';
 
 function subscribe(listener: () => void) {
   window.addEventListener('hashchange', listener);
@@ -21,6 +22,7 @@ export function App() {
       <nav aria-label="Navegación principal">
         <a href="#/" aria-current={route === '#/' ? 'page' : undefined}>Inicio</a>
         <a href="#/conexion" aria-current={route === '#/conexion' ? 'page' : undefined}>Conexión</a>
+        {state?.kind === 'authenticated' && <a href="#/productos" aria-current={route === '#/productos' ? 'page' : undefined}>Productos</a>}
         {state?.kind === 'authenticated' && state.user.role === 'ADMINISTRADOR' && <a href="#/cajeros" aria-current={route === '#/cajeros' ? 'page' : undefined}>Cajeros</a>}
       </nav>{state?.kind === 'authenticated' ? <div className="session-identity">
         <span><strong>{state.user.displayName}</strong><small>{state.user.role === 'ADMINISTRADOR' ? 'Administrador' : 'Cajero'}</small></span>
@@ -33,12 +35,13 @@ export function App() {
           <p>Un proyecto para reunir la información y las operaciones de tu comercio en un mismo lugar.</p></div>
         <section className="welcome-panel" aria-labelledby="welcome-heading">
           <div><span className="label">Primer avance</span><h2 id="welcome-heading">Empezamos por estar conectados.</h2>
-            <p>Tu sesión está verificada. La navegación ofrece las opciones disponibles para tu rol. La gestión comercial se incorporará en los próximos avances.</p>
+            <p>Tu sesión está verificada. Consultá el catálogo y la disponibilidad de productos. La navegación ofrece las opciones disponibles para tu rol.</p>
             <a className="button-link" href="#/conexion">Comprobar conexión <span aria-hidden="true">↗</span></a></div>
           <div className="connection-art" aria-hidden="true"><span>WEB</span><i></i><span>SGCI</span></div>
         </section>
         <aside className="note"><strong>Alcance de esta versión</strong><p>No se pueden registrar ventas, modificar stock ni realizar cobros. La consulta de conexión no ejecuta operaciones comerciales.</p></aside>
-      </> : route === '#/cajeros' ? state?.kind !== 'authenticated' ? <SessionPanel store={store} state={state} /> : state.user.role === 'ADMINISTRADOR' && store ? <Cashiers store={store} /> :
+      </> : route === '#/productos' ? state?.kind === 'authenticated' && store ? <Products store={store} admin={state.user.role === 'ADMINISTRADOR'} /> : <SessionPanel store={store} state={state} />
+        : route === '#/cajeros' ? state?.kind !== 'authenticated' ? <SessionPanel store={store} state={state} /> : state.user.role === 'ADMINISTRADOR' && store ? <Cashiers store={store} /> :
         <section className="note" role="alert"><h1>Acceso no autorizado</h1><p>La gestión de Cajeros requiere una cuenta de Administrador.</p><a href="#/">Volver al inicio</a></section>
         : route === '#/conexion' ? <Availability /> : <>
         <div className="page-heading"><p className="eyebrow">Navegación</p><h1>Página no encontrada</h1><p>Esta dirección no está disponible.</p></div>
