@@ -94,6 +94,15 @@ footer { display: flex; gap: 20px; justify-content: space-between; max-width: 11
 .product-form textarea { resize: vertical; }
 .product-form > p { font-size: 13px; margin-bottom: 10px; }
 .product-form input:disabled, .product-form textarea:disabled { background: #f4f6f5; }
+.header-inner { gap: 24px; flex-wrap: wrap; }
+.stock-tabs { flex-wrap: wrap; margin-bottom: 24px; }
+.stock-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; margin: 24px 0; }
+.stock-filters label { display: grid; gap: 6px; font-weight: 600; }
+.stock-filters input { font: inherit; color: inherit; padding: 10px; border: 1px solid #8da49b; border-radius: 6px; }
+.stock-history { font-size: 14px; }
+.stock-history caption { text-align: left; margin-bottom: 12px; color: #596d67; }
+.stock-origin { margin-top: 20px; font-size: 13px; overflow-wrap: anywhere; }
+.stock-origin summary { cursor: pointer; }
 @media (max-width: 800px) {
   .header-inner { gap: 24px; padding: 16px 24px; flex-wrap: wrap; }
   .stage { display: none; }

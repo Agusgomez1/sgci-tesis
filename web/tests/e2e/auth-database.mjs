@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { applyMigrations } from '../../../backend/src/db/migrations.ts';
 import { hashPassword } from '../../../backend/src/auth/password.ts';
+import { StockService } from '../../../backend/src/stock/service.ts';
 
 const requireBackend = createRequire(new URL('../../../backend/package.json', import.meta.url));
 const { Pool } = requireBackend('pg');
@@ -37,6 +38,9 @@ try {
     await pool.query(`GRANT SELECT, INSERT, UPDATE ON sgci.sessions, sgci.login_limits TO "${appUser}"`);
     await pool.query(`GRANT SELECT ON sgci.products TO "${appUser}"`);
     await pool.query(`GRANT INSERT(id,code,name,description,price,minimum_stock), UPDATE(code,name,description,price,minimum_stock,active) ON sgci.products TO "${appUser}"`);
+    await pool.query(`GRANT SELECT ON sgci.stock_adjustments, sgci.stock_movements TO "${appUser}"`);
+    await pool.query(`GRANT INSERT(id,product_id,responsible_id,product_code,product_name,username,display_name,previous_stock,expected_version,counted_stock,reason) ON sgci.stock_adjustments TO "${appUser}"`);
+    await pool.query(`GRANT EXECUTE ON FUNCTION sgci.confirm_stock_adjustment(uuid,uuid) TO "${appUser}"`);
     process.stdout.write(JSON.stringify({ password }));
   } else if (action === 'products') {
     await pool.query(`INSERT INTO sgci.products (id,code,name,description,price,minimum_stock,stock,active) VALUES
@@ -46,6 +50,14 @@ try {
     await pool.query(`INSERT INTO sgci.products (id,code,name,description,price,minimum_stock)
       SELECT ('10000000-0000-0000-0000-' || lpad(n::text,12,'0'))::uuid,
       'P-' || lpad(n::text,3,'0'), 'Producto ' || n, '', 1.25, 0 FROM generate_series(1,101) n`);
+  } else if (action === 'stock-history') {
+    const actor = (await pool.query("SELECT id,username,display_name FROM sgci.users WHERE role='ADMINISTRADOR'")).rows[0];
+    const principal = { userId: actor.id, username: actor.username, displayName: actor.display_name, role: 'ADMINISTRADOR', channel: 'WEB', expiresAt: new Date(Date.now() + 60000) };
+    const stock = new StockService(pool);
+    for (let n = 1; n <= 101; n++) {
+      const review = await stock.review(principal, '00000000-0000-0000-0000-000000000001', { count: 7 + n, reason: `Conteo histórico ${n}` });
+      await stock.confirm(principal, review.id, { confirmed: true });
+    }
   } else if (action === 'hide-product') {
     await pool.query("UPDATE sgci.products SET active=false WHERE code='ACT-01'");
   } else if (action === 'deactivate') {

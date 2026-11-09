@@ -3,6 +3,7 @@ import { Availability } from './Availability.tsx';
 import { SessionPanel, useSession } from './Session.tsx';
 import { Cashiers } from './Cashiers.tsx';
 import { Products } from './Products.tsx';
+import { Stock } from './Stock.tsx';
 
 function subscribe(listener: () => void) {
   window.addEventListener('hashchange', listener);
@@ -23,6 +24,7 @@ export function App() {
         <a href="#/" aria-current={route === '#/' ? 'page' : undefined}>Inicio</a>
         <a href="#/conexion" aria-current={route === '#/conexion' ? 'page' : undefined}>Conexión</a>
         {state?.kind === 'authenticated' && <a href="#/productos" aria-current={route === '#/productos' ? 'page' : undefined}>Productos</a>}
+        {state?.kind === 'authenticated' && state.user.role === 'ADMINISTRADOR' && <a href="#/stock" aria-current={route.startsWith('#/stock') ? 'page' : undefined}>Stock</a>}
         {state?.kind === 'authenticated' && state.user.role === 'ADMINISTRADOR' && <a href="#/cajeros" aria-current={route === '#/cajeros' ? 'page' : undefined}>Cajeros</a>}
       </nav>{state?.kind === 'authenticated' ? <div className="session-identity">
         <span><strong>{state.user.displayName}</strong><small>{state.user.role === 'ADMINISTRADOR' ? 'Administrador' : 'Cajero'}</small></span>
@@ -39,8 +41,10 @@ export function App() {
             <a className="button-link" href="#/conexion">Comprobar conexión <span aria-hidden="true">↗</span></a></div>
           <div className="connection-art" aria-hidden="true"><span>WEB</span><i></i><span>SGCI</span></div>
         </section>
-        <aside className="note"><strong>Alcance de esta versión</strong><p>No se pueden registrar ventas, modificar stock ni realizar cobros. La consulta de conexión no ejecuta operaciones comerciales.</p></aside>
+        <aside className="note"><strong>Alcance de esta versión</strong><p>El Administrador puede revisar conteos físicos, confirmar ajustes y consultar movimientos de stock. Ventas y cobros siguen pendientes.</p></aside>
       </> : route === '#/productos' ? state?.kind === 'authenticated' && store ? <Products store={store} admin={state.user.role === 'ADMINISTRADOR'} /> : <SessionPanel store={store} state={state} />
+        : route === '#/stock' || route.startsWith('#/stock/') ? state?.kind !== 'authenticated' ? <SessionPanel store={store} state={state} /> : state.user.role === 'ADMINISTRADOR' && store ? <Stock key={route} route={route} store={store} /> :
+        <section className="note" role="alert"><h1>Acceso no autorizado</h1><p>Los ajustes, el historial y el bajo stock requieren una cuenta de Administrador.</p><a href="#/productos">Volver a productos</a></section>
         : route === '#/cajeros' ? state?.kind !== 'authenticated' ? <SessionPanel store={store} state={state} /> : state.user.role === 'ADMINISTRADOR' && store ? <Cashiers store={store} /> :
         <section className="note" role="alert"><h1>Acceso no autorizado</h1><p>La gestión de Cajeros requiere una cuenta de Administrador.</p><a href="#/">Volver al inicio</a></section>
         : route === '#/conexion' ? <Availability /> : <>

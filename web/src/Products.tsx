@@ -102,6 +102,7 @@ export function Products({ store, admin }: { store: SessionStore; admin: boolean
         <dt>Precio final</dt><dd>{displayPrice(product.price)} · IVA 21% incluido</dd><dt>Stock global</dt><dd>{product.stock} unidades</dd>
         <dt>Stock mínimo</dt><dd>{product.minimumStock} unidades</dd><dt>Estado</dt><dd>{product.active ? 'Activo' : 'Inactivo'}</dd></dl>
       {admin && <div className="product-toolbar"><button disabled={busy} onClick={() => { setMessage(''); setEditing(true); }}>Editar producto</button>
+        {!busy && <a className="button-link secondary" href={`#/stock/${product.id}`}>Ajustar o consultar stock</a>}
         <button className="secondary" disabled={busy} onClick={() => changeActivity(product)}>{product.active ? 'Desactivar producto' : 'Activar producto'}</button></div>}
     </section>}
   </>;

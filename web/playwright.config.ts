@@ -17,12 +17,13 @@ export default defineConfig({
     {
       command: 'node node_modules/vite/bin/vite.js --port 5179',
       url: 'http://127.0.0.1:5179', reuseExistingServer: false,
-      env: { VITE_API_BASE_URL: '/api', SGCI_API_PROXY_TARGET: 'http://127.0.0.1:3187' },
+      // Vite must not exit when the non-interactive runner closes stdin.
+      env: { CI: 'true', VITE_API_BASE_URL: '/api', SGCI_API_PROXY_TARGET: 'http://127.0.0.1:3187' },
     },
     {
       command: 'node node_modules/vite/bin/vite.js --port 5180',
       url: 'http://127.0.0.1:5180', reuseExistingServer: false,
-      env: { VITE_API_BASE_URL: '', SGCI_API_PROXY_TARGET: 'http://127.0.0.1:3187' },
+      env: { CI: 'true', VITE_API_BASE_URL: '', SGCI_API_PROXY_TARGET: 'http://127.0.0.1:3187' },
     },
   ],
 });
