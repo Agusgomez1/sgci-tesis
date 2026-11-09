@@ -50,7 +50,7 @@ test('catálogo por HTTP con PostgreSQL y rol SQL restringido', { timeout: 12000
     const previousAuth = new AuthService(owner, readAuthConfig({ NODE_ENV: 'test', AUTH_WEB_ORIGIN: origin }));
     const session = await previousAuth.login('admin', password, '192.0.2.1', 'WEB');
     await assert.rejects(verifyMigrations(owner), /pendientes/);
-    assert.deepEqual(await applyMigrations(owner), ['0004_products.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0004_products.sql', '0005_stock_adjustments.sql']);
     assert.deepEqual(await applyMigrations(owner), []);
     await verifyMigrations(owner);
     assert.equal((await previousAuth.authenticate(session.token, 'WEB')).userId, session.principal.userId);
