@@ -36,11 +36,12 @@ test('persistencia y proceso contra PostgreSQL real', { timeout: 60000 }, async 
   const cashierMigration = '0003_cashier_default.sql';
   const productMigration = '0004_products.sql';
   const stockMigration = '0005_stock_adjustments.sql';
+  const saleMigration = '0006_sale_preparation.sql';
   const original = await readFile(new URL('../../migrations/0001_ars_amount.sql', import.meta.url), 'utf8');
   await writeFile(join(fixture, first), original);
   await writeFile(join(fixture, second), 'CREATE TABLE sgci.partial (id integer); SELECT 1 / 0;');
   t.after(async () => {
-    for (const name of [first, second, authMigration, cashierMigration, productMigration, stockMigration]) {
+    for (const name of [first, second, authMigration, cashierMigration, productMigration, stockMigration, saleMigration]) {
       try { await unlink(join(fixture, name)); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     }
@@ -52,7 +53,7 @@ test('persistencia y proceso contra PostgreSQL real', { timeout: 60000 }, async 
     await assert.rejects(applyMigrations(pool, directory), { code: '22012' });
     assert.equal((await pool.query("SELECT to_regnamespace('sgci') AS schema")).rows[0].schema, null);
     const applied = await Promise.all([applyMigrations(pool), applyMigrations(pool)]);
-    assert.deepEqual(applied.flat(), [first, authMigration, cashierMigration, productMigration, stockMigration]);
+    assert.deepEqual(applied.flat(), [first, authMigration, cashierMigration, productMigration, stockMigration, saleMigration]);
     assert.deepEqual(await applyMigrations(pool), []);
     await verifyMigrations(pool);
     await writeFile(join(fixture, first), original.replace(/\r?\n/g, '\r\n'));
@@ -62,10 +63,11 @@ test('persistencia y proceso contra PostgreSQL real', { timeout: 60000 }, async 
     await writeFile(join(fixture, cashierMigration), await readFile(new URL(`../../migrations/${cashierMigration}`, import.meta.url)));
     await writeFile(join(fixture, productMigration), await readFile(new URL(`../../migrations/${productMigration}`, import.meta.url)));
     await writeFile(join(fixture, stockMigration), await readFile(new URL(`../../migrations/${stockMigration}`, import.meta.url)));
+    await writeFile(join(fixture, saleMigration), await readFile(new URL(`../../migrations/${saleMigration}`, import.meta.url)));
     assert.deepEqual(await applyMigrations(pool, directory), []);
     await writeFile(join(fixture, first), original + '\n-- changed after application');
     await assert.rejects(applyMigrations(pool, directory), /historial/);
-    assert.equal((await pool.query('SELECT count(*) FROM sgci.schema_migrations')).rows[0].count, '5');
+    assert.equal((await pool.query('SELECT count(*) FROM sgci.schema_migrations')).rows[0].count, '6');
   });
 
   await t.test('ARS, DATE e instantes conservan precisión; PostgreSQL rechaza fracciones de centavo y no finitos', async () => {

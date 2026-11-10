@@ -11,6 +11,7 @@ import { createRoutes } from './http/routes.ts';
 import { createCashierRoutes } from './cashiers/http.ts';
 import { createProductRoutes } from './products/http.ts';
 import { createStockRoutes } from './stock/http.ts';
+import { createSaleRoutes } from './sales/http.ts';
 
 let pool: Pool | undefined;
 let databaseClosing: Promise<void> | undefined;
@@ -26,6 +27,7 @@ try {
   routes.use(createCashierRoutes(auth));
   routes.use(createProductRoutes(auth));
   routes.use(createStockRoutes(auth));
+  routes.use(createSaleRoutes(auth));
   const app = createApp(routes);
   app.set('trust proxy', authConfig.trustedProxy ?? false);
   app.set('env', config.environment);

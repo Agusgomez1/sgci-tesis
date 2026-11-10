@@ -19,7 +19,7 @@ try {
   const action = process.argv[2];
   if (action === 'prepare') {
     await applyMigrations(pool);
-    await pool.query('TRUNCATE sgci.stock_movements, sgci.stock_adjustments, sgci.products');
+    await pool.query('TRUNCATE sgci.sale_lines, sgci.sale_revisions, sgci.sales, sgci.stock_movements, sgci.stock_adjustments, sgci.products');
     await pool.query('DELETE FROM sgci.sessions');
     await pool.query('DELETE FROM sgci.login_limits');
     await pool.query('DELETE FROM sgci.users');
@@ -47,7 +47,7 @@ try {
         CASE WHEN n=1 THEN 0 WHEN n=2 THEN 5 ELSE 10 END, n<>3
       FROM generate_series(1,102) n`);
   } else if (action === 'empty') {
-    await pool.query('TRUNCATE sgci.stock_movements, sgci.stock_adjustments, sgci.products');
+    await pool.query('TRUNCATE sgci.sale_lines, sgci.sale_revisions, sgci.sales, sgci.stock_movements, sgci.stock_adjustments, sgci.products');
   } else if (action === 'balances') {
     const result = await pool.query(`SELECT code,stock,active,
       (SELECT count(*)::int FROM sgci.stock_movements) AS movements,

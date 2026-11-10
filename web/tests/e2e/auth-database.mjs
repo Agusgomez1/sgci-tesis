@@ -22,7 +22,7 @@ try {
   if (action === 'prepare') {
     await applyMigrations(pool);
     // Disposable fixture reset only; product deletion remains forbidden in the application.
-    await pool.query('TRUNCATE sgci.stock_movements, sgci.stock_adjustments, sgci.products');
+    await pool.query('TRUNCATE sgci.sale_lines, sgci.sale_revisions, sgci.sales, sgci.stock_movements, sgci.stock_adjustments, sgci.products');
     await pool.query('DELETE FROM sgci.sessions');
     await pool.query('DELETE FROM sgci.login_limits');
     await pool.query('DELETE FROM sgci.users');
