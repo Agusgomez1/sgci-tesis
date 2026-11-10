@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import { test, expect, authData } from './fixtures.ts';
 import { todayInBuenosAires } from '../../src/api/stock.ts';
 
@@ -69,6 +70,28 @@ test('conteo igual no genera movimiento y ajustar un inactivo a cero no lo react
   await page.getByRole('button', { name: 'Confirmar ajuste', exact: true }).click();
   await expect(page.getByText(/Ajuste confirmado/)).toBeVisible();
   const product = await balance(page, inactiveId); expect(product.stock).toBe(0); expect(product.active).toBe(false);
+});
+
+test('venta confirmada por API actualiza saldo e historial Web sin presentarse como ajuste', async ({ page, credentials }, info) => {
+  authData('products'); await login(page, credentials.password);
+  const id = randomUUID(); const headers = { Origin: 'http://127.0.0.1:5179' };
+  const created = await page.request.post('/api/sales', { headers, data: { id, items: [{ productId, quantity: 2 }] } });
+  expect(created.status()).toBe(201);
+  const prepared = (await created.json()).sale;
+  const started = await page.request.post(`/api/sales/${id}/cash-payment`, { headers, data: { revisionId: prepared.revisionId, accepted: true } });
+  expect(started.status()).toBe(200);
+  const pending = (await started.json()).sale;
+  const received = await page.request.post(`/api/sales/${id}/cash-payment/receive`, { headers, data: { paymentId: pending.payment.id, received: true } });
+  expect(received.status()).toBe(200); expect((await received.json()).sale.state).toBe('CONFIRMADA');
+  await page.reload(); await expect(page.getByText('5 unidades', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Consultar movimientos', exact: true }).click();
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.getByText('Confirmación de venta', { exact: true })).toBeVisible();
+  await expect(page.getByText(`Venta de origen: ${id}`, { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver ajuste de origen' })).toHaveCount(0);
+  expect((await balance(page)).stock).toBe(5);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('historial-venta.png'), fullPage: true });
 });
 
 test('dos sesiones: un saldo cambiado invalida la confirmación y exige revisar el nuevo efecto', async ({ page, browser, credentials }, info) => {

@@ -13,7 +13,7 @@ interface Review {
   counted_stock: number; reason: string; reviewed_at: Date; confirmed_at: Date | null;
 }
 interface Movement {
-  id: string; product_id: string; responsible_id: string; type: 'AJUSTE'; product_code: string; product_name: string;
+  id: string; product_id: string; responsible_id: string; type: 'AJUSTE' | 'VENTA'; sale_id: string | null; product_code: string; product_name: string;
   username: string; display_name: string; difference: number; previous_stock: number; stock: number;
   stock_version: string; reason: string; occurred_at: Date;
 }
@@ -98,7 +98,7 @@ export class StockService {
     const { rows } = await this.pool.query<Movement>(`SELECT * FROM sgci.stock_movements WHERE product_id=$1
       AND occurred_at >= $2 AND occurred_at < $3 AND ($4::bigint IS NULL OR stock_version < $4)
       ORDER BY stock_version DESC LIMIT 101`, [id, bounds.start, bounds.endExclusive, filter.after ?? null]);
-    const movements = rows.slice(0, 100).map(row => ({ id: row.id, type: row.type,
+    const movements = rows.slice(0, 100).map(row => ({ id: row.id, type: row.type, ...(row.type === 'VENTA' ? { saleId: row.sale_id } : {}),
       product: { id: row.product_id, code: row.product_code, name: row.product_name },
       responsible: { id: row.responsible_id, username: row.username, displayName: row.display_name },
       difference: row.difference, previousStock: row.previous_stock, stock: row.stock, stockVersion: row.stock_version,

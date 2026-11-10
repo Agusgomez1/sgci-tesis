@@ -8,6 +8,8 @@ const errors = {
   SALE_CHANGED: { status: 409, message: 'La preparación cambió. Consultá y revisá el detalle vigente antes de aceptarlo.' },
   SALE_FIXED: { status: 409, message: 'El detalle asociado al inicio del cobro ya está fijado.' },
   SALE_UNAVAILABLE: { status: 409, message: 'Hay productos no disponibles o stock insuficiente. Revisá la preparación.' },
+  CASH_NOT_RECEIVED: { status: 409, message: 'Todavía no se declaró la recepción del efectivo.' },
+  PAYMENT_CONFLICT: { status: 409, message: 'La operación no es compatible con el cobro conservado.' },
   AUTH_FAILED: { status: 401, message: 'No se pudo iniciar sesión con las credenciales ingresadas.' },
   UNAUTHENTICATED: { status: 401, message: 'Se requiere una sesión vigente.' },
   FORBIDDEN: { status: 403, message: 'Acceso no autorizado.' },

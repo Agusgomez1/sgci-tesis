@@ -23,6 +23,10 @@ test('historial acotado y ordenado por versión, del producto solicitado y sin d
   const movement = { id, type: 'AJUSTE', product: review.product, responsible: review.responsible, previousStock: 7,
     stock: 10, difference: 3, stockVersion: '9007199254740993', reason: 'Conteo', occurredAt: review.reviewedAt };
   assert.deepEqual(parseMovementPage({ movements: [movement], next: null }, id), { movements: [movement], next: null });
+  const sale = { ...movement, type: 'VENTA', saleId: id, difference: -2, stock: 5 };
+  assert.deepEqual(parseMovementPage({ movements: [sale], next: null }, id), { movements: [sale], next: null });
+  for (const invalid of [{ ...sale, saleId: undefined }, { ...sale, saleId: 'otro' }, { ...sale, difference: 1, stock: 8 },
+    { ...movement, saleId: id }]) assert.equal(parseMovementPage({ movements: [invalid], next: null }, id), null);
   assert.deepEqual(parseMovementPage({ movements: [], next: null }, id), { movements: [], next: null });
   for (const value of [{ movements: [movement], next: '1' }, { movements: [movement, movement], next: null },
     { movements: [{ ...movement, stock: 7 }], next: null }, { movements: [{ ...movement, stockVersion: '0' }], next: null },

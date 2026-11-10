@@ -11,7 +11,7 @@ export interface StockReview {
   result: 'REVIEWED' | 'UNCHANGED' | 'ADJUSTED'; movementId: string | null;
 }
 export interface Movement {
-  id: string; type: 'AJUSTE'; product: StockReview['product']; responsible: StockReview['responsible'];
+  id: string; type: 'AJUSTE' | 'VENTA'; saleId?: string; product: StockReview['product']; responsible: StockReview['responsible'];
   previousStock: number; difference: number; stock: number; stockVersion: string; reason: string; occurredAt: string;
 }
 export interface MovementPage { movements: Movement[]; next: string | null }
@@ -45,9 +45,10 @@ export function parseMovementPage(value: unknown, productId: string): MovementPa
   if (!Array.isArray(p.movements) || p.movements.length > 100 || (p.next !== null && !version(p.next))) return null;
   const ids = new Set<string>(); let previous: bigint | null = null;
   for (const m of p.movements) {
-    if (!m || !identities(m) || m.product.id !== productId || m.type !== 'AJUSTE' || !units(m.previousStock) || !units(m.stock) ||
+    if (!m || !identities(m) || m.product.id !== productId || !['AJUSTE', 'VENTA'].includes(m.type) || !units(m.previousStock) || !units(m.stock) ||
         m.difference !== m.stock - m.previousStock || m.difference === 0 || !version(m.stockVersion) || m.stockVersion === '0' ||
         !instant(m.occurredAt) || ids.has(m.id) || (previous !== null && BigInt(m.stockVersion) >= previous)) return null;
+    if (m.type === 'VENTA' ? typeof m.saleId !== 'string' || !uuidPattern.test(m.saleId) || m.difference >= 0 : m.saleId !== undefined) return null;
     ids.add(m.id); previous = BigInt(m.stockVersion);
   }
   if (p.next !== null && p.next !== p.movements.at(-1)?.stockVersion) return null;

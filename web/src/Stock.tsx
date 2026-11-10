@@ -168,7 +168,9 @@ function History({ store, productId }: { store: SessionStore; productId: string 
     {query && page && <>{page.movements.length === 0 ? <p>No hay movimientos para este producto y período.</p> : <div className="table-scroll"><table className="product-table stock-history">
       <caption>Movimientos del {query.from} al {query.through} · Buenos Aires</caption><thead><tr><th>Fecha</th><th>Producto histórico</th><th>Anterior</th><th>Diferencia</th><th>Posterior</th><th>Responsable</th><th>Motivo y origen</th></tr></thead>
       <tbody>{page.movements.map(m => <tr key={m.id}><td>{displayStockTime(m.occurredAt)}</td><td>{m.product.code}<br />{m.product.name}</td><td>{m.previousStock}</td><td>{m.difference > 0 ? '+' : ''}{m.difference}</td><td>{m.stock}</td>
-        <td>{m.responsible.displayName}<br />{m.responsible.username}</td><td><span className="product-description">{m.reason}</span><br /><a href={`#/stock/${productId}/revision/${m.id}`}>Ver ajuste de origen</a></td></tr>)}</tbody>
+        <td>{m.responsible.displayName}<br />{m.responsible.username}</td><td><span className="product-description">{m.reason}</span><br />{m.type === 'AJUSTE'
+          ? <a href={`#/stock/${productId}/revision/${m.id}`}>Ver ajuste de origen</a>
+          : <span className="product-description">Venta de origen: {m.saleId}</span>}</td></tr>)}</tbody>
     </table></div>}
     <div className="product-toolbar"><button className="secondary" disabled={!query.after || loading} onClick={() => setQuery({ ...query, after: null })}>Primera página de movimientos</button>
       <span>Hasta 100 movimientos por página</span><button className="secondary" disabled={!page.next || loading} onClick={() => setQuery({ ...query, after: page.next })}>Siguiente página de movimientos</button></div></>}
