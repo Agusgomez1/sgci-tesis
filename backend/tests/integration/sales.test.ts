@@ -54,7 +54,7 @@ test('preparación y aceptación de ventas con PostgreSQL, HTTP y rol restringid
     await owner.query("INSERT INTO sgci.products(id,code,name,description,price,minimum_stock,stock) VALUES($1,'PREVIO','Previo','',1.25,0,7)", [id]);
     const stock = new StockService(owner);
     await stock.confirm(login.principal, (await stock.review(login.principal, id, { count: 8, reason: 'Conteo previo' })).id, { confirmed: true });
-    assert.deepEqual(await applyMigrations(owner), ['0006_sale_preparation.sql', '0007_cash_sales.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0006_sale_preparation.sql', '0007_cash_sales.sql', '0008_sale_queries.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.equal((await oldAuth.authenticate(oldToken, 'WEB')).username, 'admin.sales');
     assert.equal((await owner.query('SELECT stock FROM sgci.products WHERE id=$1', [id])).rows[0].stock, 8);
@@ -199,13 +199,13 @@ test('preparación y aceptación de ventas con PostgreSQL, HTTP y rol restringid
     await assert.rejects(fix(sale), { code: 'NOT_FOUND' });
     await assert.rejects(fix(sale, other.principal), { code: 'NOT_FOUND' });
     for (const token of [oldToken, other.token]) {
-      await error(await call(`/sales/${sale.id}`, undefined, token), 'NOT_FOUND', 404);
+      assert.equal((await call(`/sales/${sale.id}`, undefined, token)).status, 200);
       await error(await call(`/sales/${sale.id}/review`, { expectedRevisionId: sale.revisionId }, token), 'NOT_FOUND', 404);
     }
     assert.ok((await fix(sale, cash.principal)).fixedAt);
     for (const mobile of mobiles) {
       await error(await call('/sales', { id: randomUUID(), items: [{ productId: p, quantity: 1 }] }, mobile.token, true), 'FORBIDDEN', 403);
-      await error(await call(`/sales/${sale.id}`, undefined, mobile.token, true), 'FORBIDDEN', 403);
+      assert.equal((await call(`/sales/${sale.id}`, undefined, mobile.token, true)).status, 200);
       await error(await call(`/sales/${sale.id}/review`, { expectedRevisionId: sale.revisionId }, mobile.token, true), 'FORBIDDEN', 403);
       await assert.rejects(fix(sale, mobile.principal), { code: 'FORBIDDEN' });
     }

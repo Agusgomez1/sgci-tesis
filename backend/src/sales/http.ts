@@ -10,12 +10,15 @@ export function createSaleRoutes(auth: AuthService): Router {
   const router = Router();
   const service = new SaleService(auth.pool);
   const cash = new CashService(auth.pool);
-  router.use('/sales', requireSession(auth, 'sales.create'), (req, _res, next) => {
+  router.use('/sales', requireSession(auth), (req, _res, next) => {
     if (req.method === 'POST' && (!req.is('application/json') || Object.keys(req.query).length)) throw new HttpError('INVALID_INPUT');
     next();
   });
   router.post('/sales', async (req, res) => {
     res.status(201).json({ sale: await service.create(res.locals.principal as Principal, req.body) });
+  });
+  router.get('/sales', async (req, res) => {
+    res.json(await service.list(res.locals.principal as Principal, req.query));
   });
   router.get('/sales/:id', async (req, res) => {
     res.json({ sale: await service.get(res.locals.principal as Principal, req.params.id, req.query) });

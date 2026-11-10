@@ -17,7 +17,7 @@ export class CashService {
   constructor(pool: Pool) { this.pool = pool; this.sales = new SaleService(pool); }
 
   private async own(principal: Principal, id: string) {
-    const sale = await this.sales.get(principal, id);
+    const sale = await this.sales.getOwn(principal, id);
     authorize(principal, 'sales.collect', sale.responsible.id);
   }
   async start(principal: Principal, value: unknown, body: unknown) {
