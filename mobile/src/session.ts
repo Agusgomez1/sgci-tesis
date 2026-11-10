@@ -108,6 +108,19 @@ export class SessionStore {
     return this.run('login', username, password);
   };
   logout = () => this.run('logout');
+  // Keep the credential out of public state and discard reads from an old session.
+  read = async <T extends { kind: string; status?: number }>(request: (token: string) => Promise<T>): Promise<T | { kind: 'discarded' }> => {
+    if (this.disposed || !this.visible || this.state.kind !== 'authenticated' || !this.credential || this.credential.closing) return { kind: 'discarded' };
+    const generation = this.generation;
+    const credential = this.credential;
+    const result = await request(credential.token);
+    if (this.disposed || !this.visible || generation !== this.generation || this.state.kind !== 'authenticated' || credential !== this.credential) return { kind: 'discarded' };
+    if (result.kind === 'http' && result.status === 401) {
+      await this.verify();
+      return { kind: 'discarded' };
+    }
+    return result;
+  };
   background = () => { this.visible = false; this.generation++; this.set({ kind: 'hidden' }); };
   resume = () => { this.visible = true; return this.verify(); };
   dispose = () => { this.disposed = true; this.generation++; clearTimeout(this.timer); };

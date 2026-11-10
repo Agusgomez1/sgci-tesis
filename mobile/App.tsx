@@ -6,6 +6,7 @@ import { readApiBase } from './src/config';
 import { createSessionApi } from './src/api';
 import { createCredentialStorage } from './src/storage';
 import { SessionStore } from './src/session';
+import { ProductsScreen } from './src/ProductsScreen';
 
 function Button({ title, onPress, disabled = false, secondary = false }: {
   title: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
@@ -25,6 +26,7 @@ function SessionScreen() {
   const state = useSyncExternalStore(store?.subscribe ?? (() => () => {}), store?.getSnapshot ?? (() => null));
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [products, setProducts] = useState(false);
   useEffect(() => {
     if (!store) return;
     void store.verify();
@@ -36,8 +38,11 @@ function SessionScreen() {
     return () => { lifecycle.remove(); blur.remove(); focus.remove(); store.dispose(); };
   }, [store]);
   useEffect(() => { if (state?.kind !== 'anonymous') setPassword(''); }, [state?.kind]);
+  useEffect(() => { if (state?.kind === 'anonymous') setProducts(false); }, [state?.kind]);
   const busy = state && ['checking', 'submitting', 'closing', 'hidden'].includes(state.kind);
   const login = () => { if (!store || busy) return; const submitted = password; setPassword(''); void store.login(username, submitted); };
+  if (store && state?.kind === 'authenticated' && products) return <ProductsScreen key={state.user.userId} session={store} user={state.user}
+    base={readApiBase(process.env.EXPO_PUBLIC_API_URL, __DEV__)} onBack={() => setProducts(false)} />;
   return <SafeAreaView style={styles.safe}>
     <StatusBar style="dark" />
     <KeyboardAvoidingView style={styles.flex} behavior="height">
@@ -50,7 +55,8 @@ function SessionScreen() {
             <Text style={styles.eyebrow}>TU CUENTA</Text><Text accessibilityRole="header" style={styles.heading}>Sesión verificada</Text>
             <View style={styles.card}><Text style={styles.name}>{state.user.displayName}</Text><Text style={styles.copy}>{state.user.username}</Text>
               <View style={styles.badge}><Text style={styles.badgeText}>{state.user.role === 'ADMINISTRADOR' ? 'Administrador' : 'Cajero'}</Text></View>
-              <Text style={styles.copy}>Las consultas comerciales se incorporarán en los próximos avances. Este canal permite consultar información, sin modificarla.</Text>
+              <Text style={styles.copy}>Consultá productos y disponibilidad. Este canal permite consultar información, sin modificarla.</Text>
+              <Button title="Consultar productos" onPress={() => setProducts(true)} />
               <Button title="Verificar sesión" secondary onPress={() => { void store.verify(); }} />
               <Button title="Cerrar sesión" onPress={() => { void store.logout(); }} />
             </View>

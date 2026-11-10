@@ -93,11 +93,16 @@ def tree():
     return ET.fromstring(xml[start:end + len('</hierarchy>')])
 
 
-def find(label, exact=False):
+def find(label, exact=False, button=False):
     root = tree()
     if root is None:
         return None
     for element in root.iter('node'):
+        bounds = list(map(int, re.findall(r'\d+', element.get('bounds', ''))))
+        if len(bounds) != 4 or bounds[2] <= bounds[0] or bounds[3] <= bounds[1]:
+            continue
+        if button and element.get('clickable') != 'true':
+            continue
         values = [element.get('text', ''), element.get('content-desc', ''), element.get('resource-id', '')]
         if any(value == label if exact else label in value for value in values):
             return element
@@ -123,7 +128,15 @@ def tap(label):
 
 
 def fill(label, value):
-    tap(label)
+    # Keyboard resize can move the next input between its lookup and the tap.
+    for _ in range(4):
+        tap(label)
+        time.sleep(0.4)
+        field = find(label, exact=True)
+        if field is not None and field.get('focused') == 'true':
+            break
+    else:
+        raise AssertionError('No se pudo enfocar el campo de ingreso.')
     adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
     adb('shell', 'input', 'keyevent', '--longpress', 'KEYCODE_DEL')
     # Select all existing text before replacing, also on a reused login screen.
@@ -134,6 +147,7 @@ def fill(label, value):
 def login(username, password):
     wait('username')
     fill('username', username)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     fill('password', password)
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     tap('Ingresar')
@@ -177,85 +191,86 @@ def direct_authorization(password):
     assert request('auth/session', token)[0] == 401
 
 
-server = ThreadingHTTPServer(('127.0.0.1', 3189), Proxy)
-threading.Thread(target=server.serve_forever, daemon=True).start()
-try:
-    password = fixture('prepare')['password']
-    adb('reverse', 'tcp:8084', 'tcp:8084')
-    restart()
-    wait('username', timeout=120)
-    screenshot('login')
-    login('mobile.cajero', 'invalid-password')
-    wait('Revisá las credenciales')
-    record('Credenciales inválidas rechazadas sin mostrar identidad')
-    login('mobile.cajero', password)
-    wait('Sesión verificada')
-    wait('Cajero de prueba')
-    screenshot('session')
-    record('Ingreso real de Cajero en Android 360×800 dp')
-    restart()
-    wait('Sesión verificada')
-    record('SecureStore conserva la sesión entre reinicios y el servidor la verifica')
-    mode = 'offline'
-    tap('Verificar sesión')
-    wait('No pudimos comprobar')
-    assert find('Cajero de prueba') is None
-    screenshot('offline')
-    mode = 'online'
-    tap('Verificar sesión')
-    wait('Sesión verificada')
-    record('Interrupción de transporte oculta identidad y permite verificar al recuperar conexión')
-    fixture('expire')
-    tap('Verificar sesión')
-    wait('La sesión venció o fue revocada')
-    record('Vencimiento real en PostgreSQL devuelve al ingreso')
-    login('mobile.cajero', password)
-    wait('Sesión verificada')
-    fixture('deactivate')
-    tap('Verificar sesión')
-    wait('La sesión venció o fue revocada')
-    fixture('activate')
-    record('Desactivación invalida la sesión en el cliente nativo')
-    login('mobile.admin', password)
-    wait('Administrador de prueba')
-    mode = 'offline'
-    tap('Cerrar sesión')
-    wait('Reintentar cierre')
-    restart()
-    wait('Reintentar cierre')
-    assert find('Administrador de prueba') is None
-    mode = 'online'
-    tap('Reintentar cierre')
-    wait('Sesión cerrada')
-    record('Cierre desconectado persiste intención entre reinicios y revoca al reintentar')
-    login('mobile.admin', password)
-    wait('Sesión verificada')
-    mode = 'lost-logout'
-    tap('Cerrar sesión')
-    wait('Reintentar cierre')
-    mode = 'online'
-    tap('Reintentar cierre')
-    wait('Sesión cerrada')
-    record('Respuesta de cierre perdida se reconcilia con la revocación real')
-    login('mobile.cajero', password)
-    wait('Sesión verificada')
-    tap('Cerrar sesión')
-    wait('Sesión cerrada')
-    restart()
-    wait('Ingresá con tu cuenta')
-    record('Cierre confirmado elimina la credencial y no restaura sesión al reiniciar')
-    direct_authorization(password)
-    record('HTTP real: sin sesión 401; Administrador Mobile no consulta ni modifica Cajeros (403); token revocado 401')
-    counts = fixture('inspect')
-    assert counts['other_channels'] == 0
-    report = {'passed': passed, 'sessions': counts, 'android': adb('shell', 'getprop', 'ro.build.version.release').strip(),
-              'size': adb('shell', 'wm', 'size').strip(), 'density': adb('shell', 'wm', 'density').strip(),
-              'expo_go': re.search(r'versionName=(\S+)', adb('shell', 'dumpsys', 'package', 'host.exp.exponent')).group(1)}
-    (RESULTS / 'android.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
-    print(f'{len(passed)} recorridos Android/HTTP aprobados.', flush=True)
-finally:
-    (RESULTS / 'transport.json').write_text(json.dumps(transport, indent=2), encoding='utf-8')
-    mode = 'online'
-    fixture('activate')
-    server.shutdown()
-    server.server_close()
+if __name__ == '__main__':
+    server = ThreadingHTTPServer(('127.0.0.1', 3189), Proxy)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        password = fixture('prepare')['password']
+        adb('reverse', 'tcp:8084', 'tcp:8084')
+        restart()
+        wait('username', timeout=120)
+        screenshot('login')
+        login('mobile.cajero', 'invalid-password')
+        wait('Revisá las credenciales')
+        record('Credenciales inválidas rechazadas sin mostrar identidad')
+        login('mobile.cajero', password)
+        wait('Sesión verificada')
+        wait('Cajero de prueba')
+        screenshot('session')
+        record('Ingreso real de Cajero en Android 360×800 dp')
+        restart()
+        wait('Sesión verificada')
+        record('SecureStore conserva la sesión entre reinicios y el servidor la verifica')
+        mode = 'offline'
+        tap('Verificar sesión')
+        wait('No pudimos comprobar')
+        assert find('Cajero de prueba') is None
+        screenshot('offline')
+        mode = 'online'
+        tap('Verificar sesión')
+        wait('Sesión verificada')
+        record('Interrupción de transporte oculta identidad y permite verificar al recuperar conexión')
+        fixture('expire')
+        tap('Verificar sesión')
+        wait('La sesión venció o fue revocada')
+        record('Vencimiento real en PostgreSQL devuelve al ingreso')
+        login('mobile.cajero', password)
+        wait('Sesión verificada')
+        fixture('deactivate')
+        tap('Verificar sesión')
+        wait('La sesión venció o fue revocada')
+        fixture('activate')
+        record('Desactivación invalida la sesión en el cliente nativo')
+        login('mobile.admin', password)
+        wait('Administrador de prueba')
+        mode = 'offline'
+        tap('Cerrar sesión')
+        wait('Reintentar cierre')
+        restart()
+        wait('Reintentar cierre')
+        assert find('Administrador de prueba') is None
+        mode = 'online'
+        tap('Reintentar cierre')
+        wait('Sesión cerrada')
+        record('Cierre desconectado persiste intención entre reinicios y revoca al reintentar')
+        login('mobile.admin', password)
+        wait('Sesión verificada')
+        mode = 'lost-logout'
+        tap('Cerrar sesión')
+        wait('Reintentar cierre')
+        mode = 'online'
+        tap('Reintentar cierre')
+        wait('Sesión cerrada')
+        record('Respuesta de cierre perdida se reconcilia con la revocación real')
+        login('mobile.cajero', password)
+        wait('Sesión verificada')
+        tap('Cerrar sesión')
+        wait('Sesión cerrada')
+        restart()
+        wait('Ingresá con tu cuenta')
+        record('Cierre confirmado elimina la credencial y no restaura sesión al reiniciar')
+        direct_authorization(password)
+        record('HTTP real: sin sesión 401; Administrador Mobile no consulta ni modifica Cajeros (403); token revocado 401')
+        counts = fixture('inspect')
+        assert counts['other_channels'] == 0
+        report = {'passed': passed, 'sessions': counts, 'android': adb('shell', 'getprop', 'ro.build.version.release').strip(),
+                  'size': adb('shell', 'wm', 'size').strip(), 'density': adb('shell', 'wm', 'density').strip(),
+                  'expo_go': re.search(r'versionName=(\S+)', adb('shell', 'dumpsys', 'package', 'host.exp.exponent')).group(1)}
+        (RESULTS / 'android.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+        print(f'{len(passed)} recorridos Android/HTTP aprobados.', flush=True)
+    finally:
+        (RESULTS / 'transport.json').write_text(json.dumps(transport, indent=2), encoding='utf-8')
+        mode = 'online'
+        fixture('activate')
+        server.shutdown()
+        server.server_close()

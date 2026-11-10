@@ -98,3 +98,23 @@ test('vencimiento local oculta la cuenta sin tráfico que renueve inactividad', 
   await f.store.verify(); await new Promise(resolve => setTimeout(resolve, 35));
   assert.equal(f.store.getSnapshot().kind, 'uncertain'); assert.deepEqual(f.calls, ['read', 'verify']);
 });
+
+test('lecturas requieren sesión verificada y descartan datos después de background/logout', async t => {
+  const f = fixture({ token, closing: false }); t.after(f.store.dispose);
+  let called = false;
+  assert.deepEqual(await f.store.read(async () => { called = true; return { kind: 'data' }; }), { kind: 'discarded' });
+  assert.equal(called, false); await f.store.verify();
+  let finish!: (value: { kind: string }) => void;
+  const read = f.store.read(received => { assert.equal(received, token); return new Promise<{ kind: string }>(resolve => { finish = resolve; }); });
+  f.store.background(); await f.store.resume(); finish({ kind: 'data' });
+  assert.deepEqual(await read, { kind: 'discarded' });
+  const next = f.store.read(() => new Promise<{ kind: string }>(resolve => { finish = resolve; }));
+  await f.store.logout(); finish({ kind: 'data' }); assert.deepEqual(await next, { kind: 'discarded' });
+});
+test('401 comercial oculta la vista y reconcilia la revocación; 403 no expone credenciales', async t => {
+  const f = fixture({ token, closing: false }); t.after(f.store.dispose); await f.store.verify();
+  assert.deepEqual(await f.store.read(async () => ({ kind: 'http', status: 403 })), { kind: 'http', status: 403 });
+  f.api.verify = async () => ({ kind: 'http', status: 401 });
+  assert.deepEqual(await f.store.read(async () => ({ kind: 'http', status: 401 })), { kind: 'discarded' });
+  assert.equal(f.store.getSnapshot().kind, 'anonymous'); assert.equal(f.saved(), null);
+});

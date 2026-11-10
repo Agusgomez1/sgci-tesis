@@ -19,6 +19,7 @@ try {
   const action = process.argv[2];
   if (action === 'prepare') {
     await applyMigrations(pool);
+    await pool.query('TRUNCATE sgci.stock_movements, sgci.stock_adjustments, sgci.products');
     await pool.query('DELETE FROM sgci.sessions');
     await pool.query('DELETE FROM sgci.login_limits');
     await pool.query('DELETE FROM sgci.users');
@@ -31,7 +32,27 @@ try {
     await pool.query(`GRANT SELECT ON sgci.users, sgci.schema_migrations TO "${appUser}"`);
     await pool.query(`GRANT UPDATE(id) ON sgci.users TO "${appUser}"`);
     await pool.query(`GRANT SELECT, INSERT, UPDATE ON sgci.sessions, sgci.login_limits TO "${appUser}"`);
+    await pool.query(`GRANT SELECT ON sgci.products, sgci.stock_adjustments, sgci.stock_movements TO "${appUser}"`);
+    await pool.query(`GRANT INSERT(id,code,name,description,price,minimum_stock), UPDATE(code,name,description,price,minimum_stock,active) ON sgci.products TO "${appUser}"`);
+    await pool.query(`GRANT INSERT(id,product_id,responsible_id,product_code,product_name,username,display_name,previous_stock,expected_version,counted_stock,reason) ON sgci.stock_adjustments TO "${appUser}"`);
+    await pool.query(`GRANT EXECUTE ON FUNCTION sgci.confirm_stock_adjustment(uuid,uuid) TO "${appUser}"`);
     process.stdout.write(JSON.stringify({ password }));
+  } else if (action === 'products') {
+    // Deterministic ordering lets the native suite traverse a full 100-row page.
+    await pool.query(`INSERT INTO sgci.products(id,code,name,description,price,minimum_stock,stock,active)
+      SELECT ('00000000-0000-4000-8000-' || lpad(n::text,12,'0'))::uuid,
+        'P' || lpad(n::text,3,'0'), 'Producto ' || lpad(n::text,3,'0'),
+        CASE WHEN n=1 THEN 'Descripción de prueba compartida entre Web y Mobile.' ELSE '' END,
+        1234.56, CASE WHEN n=2 THEN 5 ELSE 0 END,
+        CASE WHEN n=1 THEN 0 WHEN n=2 THEN 5 ELSE 10 END, n<>3
+      FROM generate_series(1,102) n`);
+  } else if (action === 'empty') {
+    await pool.query('TRUNCATE sgci.stock_movements, sgci.stock_adjustments, sgci.products');
+  } else if (action === 'balances') {
+    const result = await pool.query(`SELECT code,stock,active,
+      (SELECT count(*)::int FROM sgci.stock_movements) AS movements,
+      (SELECT count(*)::int FROM sgci.stock_adjustments) AS adjustments FROM sgci.products ORDER BY id`);
+    process.stdout.write(JSON.stringify(result.rows));
   } else if (action === 'expire') {
     await pool.query("UPDATE sgci.sessions SET created_at=clock_timestamp()-interval '31 minutes', last_seen_at=clock_timestamp()-interval '30 minutes'");
   } else if (action === 'deactivate' || action === 'activate') {
