@@ -39,7 +39,7 @@ async function sale(page: Page, id: string) {
 async function stock(page: Page) { return (await (await page.request.get(`/api/products/${productId}`)).json()).product.stock; }
 async function movements(page: Page) {
   const day = todayInBuenosAires();
-  return (await (await page.request.get(`/api/stock/products/${productId}/movements?from=${day}&through=${day}`)).json()).movements as { type: string; saleId: string }[];
+  return (await (await page.request.get(`/api/stock/products/${productId}/movements?from=${day}&through=${day}`)).json()).movements as { type: string; saleId: string; responsible: { username: string } }[];
 }
 async function changePrice(page: Page, price: string) {
   const result = await page.request.post(`/api/products/${productId}/details`, { headers, data: { code: 'ACT-01', name: 'Nombre actualizado', description: 'Cambio posterior', price, minimumStock: 3 } });
@@ -115,7 +115,8 @@ test('efectivo recibido sin stock queda aprobado y requiere Administrador sin pe
     expect((await movements(admin)).filter(m => m.type === 'VENTA')).toHaveLength(0);
     await page.screenshot({ path: info.outputPath('impedimento-administrativo.png'), fullPage: true });
     await admin.goto(`/#/ventas/${id}`); await expect(admin.getByText(/^Pago aprobado, venta pendiente/)).toBeVisible();
-    await expect(admin.getByRole('button', { name: /Confirmar recepción|Iniciar cobro|Resolver/ })).toHaveCount(0);
+    await expect(admin.getByRole('button', { name: /Confirmar recepción|Iniciar cobro/ })).toHaveCount(0);
+    await expect(admin.getByRole('button', { name: 'Resolver confirmación', exact: true })).toBeVisible();
   } finally { await context.close(); }
 });
 
@@ -189,4 +190,104 @@ test('catálogo vacío y errores al preparar conservan cantidades sin simular un
   expect(await stock(page)).toBe(7);
   expect((await page.request.get(`/api/sales/${page.url().split('/').at(-1)}`)).status()).toBe(404);
   await page.goto(`/#/ventas/${randomUUID()}`); await expect(page.getByText('Venta no encontrada.', { exact: true })).toBeVisible();
+});
+
+
+async function openCancel(page: Page) {
+  await page.getByRole('button', { name: 'Cancelar venta', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Confirmar cancelación', exact: true })).toBeDisabled();
+}
+async function confirmCancel(page: Page) {
+  await page.getByLabel(/^Declaro que no se recibió/).check();
+  await page.getByRole('button', { name: 'Confirmar cancelación', exact: true }).click();
+}
+async function openResolve(page: Page) {
+  await page.getByRole('button', { name: 'Resolver confirmación', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Confirmar resolución', exact: true })).toBeDisabled();
+  await page.getByLabel(/^Confirmo la resolución administrativa/).check();
+}
+for (const username of ['e2e.admin', 'e2e.cajero']) test(`cancelación sin cobro de ${username}: desistimiento, doble envío e historia`, async ({ page, credentials }, info) => {
+  authData('products'); await login(page, credentials.password, username); await newSale(page); const id = await save(page);
+  await openCancel(page); await page.getByRole('button', { name: 'Desistir de resolver' }).click();
+  expect((await sale(page, id)).state).toBe('PENDIENTE');
+  await openCancel(page); await page.getByLabel(/^Declaro que no se recibió/).check();
+  await page.screenshot({ path: info.outputPath('confirmar-cancelacion.png'), fullPage: true });
+  let sent = 0; page.on('request', r => { if (r.url().endsWith('/cancel') && r.method() === 'POST') sent++; });
+  await page.getByRole('button', { name: 'Confirmar cancelación', exact: true }).evaluate((b: HTMLButtonElement) => { b.click(); b.click(); });
+  await expect(page.getByText(/^Venta cancelada\./)).toBeVisible(); expect(sent).toBe(1); expect(await stock(page)).toBe(7);
+  const closed = await sale(page, id); expect(closed.resolution.responsible.username).toBe(username); expect(closed.payment).toBeNull();
+  await expect(page.getByRole('button', { name: /Cancelar venta|Resolver confirmación|Iniciar cobro|Editar productos/ })).toHaveCount(0);
+  await page.reload(); await expect(page.getByText(/^Venta cancelada\./)).toBeVisible();
+  await page.getByRole('link', { name: 'Historial de ventas', exact: true }).click();
+  await page.getByLabel('Estado', { exact: true }).selectOption('CANCELADA'); await page.getByRole('button', { name: 'Consultar ventas' }).click();
+  await expect(page.getByRole('link', { name: `Ver venta ${id}` })).toBeVisible();
+  await page.getByRole('button', { name: 'Nueva venta', exact: true }).click(); expect(page.url().endsWith(id)).toBe(false);
+});
+
+test('cancelación de efectivo no recibido conserva el pago cancelado y no genera movimientos', async ({ page, credentials }, info) => {
+  authData('products'); await login(page, credentials.password); await newSale(page); const id = await save(page); await start(page);
+  const pending = await sale(page, id); await openCancel(page);
+  await expect(page.getByText(/Si recibiste dinero o tenés dudas/)).toBeVisible(); await confirmCancel(page);
+  await expect(page.getByText(/^Venta cancelada\./)).toBeVisible(); const closed = await sale(page, id);
+  expect(closed.payment.id).toBe(pending.payment.id); expect(closed.payment.state).toBe('CANCELADO'); expect(closed.payment.receivedAt).toBeNull();
+  expect(await stock(page)).toBe(7); expect(await movements(page)).toHaveLength(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('efectivo-cancelado.png'), fullPage: true });
+});
+
+test('resolución administrativa exige condiciones reales y conserva historia del impedimento', async ({ page, browser, credentials }, info) => {
+  authData('products'); await login(page, credentials.password, 'e2e.cajero'); await newSale(page); const id = await save(page); await start(page);
+  const context = await browser.newContext({ baseURL: 'http://127.0.0.1:5179' });
+  try {
+    const admin = await context.newPage(); await login(admin, credentials.password); await setStock(admin, 0); await receive(page);
+    await expect(page.getByText(/^Pago aprobado, venta pendiente/)).toBeVisible();
+    await expect(page.getByRole('button', { name: /Cancelar venta|Resolver confirmación/ })).toHaveCount(0);
+    const before = await sale(page, id); await admin.goto(`/#/ventas/${id}`); await openResolve(admin);
+    await admin.getByRole('button', { name: 'Confirmar resolución', exact: true }).click();
+    await expect(admin.getByText(/^La resolución no fue aceptada/)).toBeVisible(); expect((await sale(admin, id)).state).toBe('PENDIENTE');
+    expect((await movements(admin)).filter(m => m.type === 'VENTA')).toHaveLength(0);
+    await setStock(admin, 3); await changePrice(admin, '9999.99');
+    await admin.getByRole('button', { name: 'Consultar resultado', exact: true }).click(); await openResolve(admin);
+    await admin.getByRole('button', { name: 'Desistir de resolver' }).click(); expect((await sale(admin, id)).state).toBe('PENDIENTE');
+    await openResolve(admin); await admin.getByRole('button', { name: 'Confirmar resolución', exact: true }).evaluate((b: HTMLButtonElement) => { b.click(); b.click(); });
+    await expect(admin.getByText(/^Venta confirmada\./)).toBeVisible(); const after = await sale(admin, id);
+    expect(after.items).toEqual(before.items); expect(after.responsible).toEqual(before.responsible); expect(after.payment).toEqual(before.payment);
+    expect(after.resolution.responsible.username).toBe('e2e.admin'); expect(after.resolution.previousBlocker).toBe('INSUFFICIENT_STOCK');
+    expect(await stock(admin)).toBe(1); const recorded = (await movements(admin)).filter(m => m.type === 'VENTA');
+    expect(recorded).toHaveLength(1); expect(recorded[0]!.responsible.username).toBe('e2e.admin');
+    await expect(admin.getByText(/^Impedimento anterior:/)).toBeVisible();
+    await admin.screenshot({ path: info.outputPath('confirmacion-administrativa.png'), fullPage: true });
+    await page.reload(); await expect(page.getByRole('heading', { name: 'Resolución registrada' })).toBeVisible();
+  } finally { await context.close(); }
+});
+
+for (const action of ['cancel','resolve']) test(`respuesta perdida en ${action}: recuperar mismo resultado sin repetir efectos`, async ({ page, credentials }) => {
+  authData('products'); await login(page, credentials.password); await newSale(page); const id = await save(page); await start(page);
+  if (action === 'resolve') {
+    await setStock(page, 0); await receive(page); await expect(page.getByText(/^Pago aprobado, venta pendiente/)).toBeVisible();
+    await setStock(page, 3); await openResolve(page);
+  } else { await openCancel(page); await page.getByLabel(/^Declaro que no se recibió/).check(); }
+  const endpoint = `**/api/sales/${id}/${action}`; let count = 0;
+  await page.route(endpoint, async route => { count++; const response = await route.fetch(); expect(response.ok()).toBe(true); await route.abort('failed'); });
+  await page.getByRole('button', { name: action === 'cancel' ? 'Confirmar cancelación' : 'Confirmar resolución', exact: true }).click();
+  await expect(page.getByText(/^Resultado sin confirmar/)).toBeVisible(); expect(count).toBe(1);
+  await expect(page.getByRole('button', { name: /Cancelar venta|Resolver confirmación|Confirmar cancelación|Confirmar resolución/ })).toHaveCount(0);
+  await page.unroute(endpoint); await page.getByRole('button', { name: 'Consultar resultado', exact: true }).click();
+  await expect(page.getByText(action === 'cancel' ? /^Venta cancelada\./ : /^Venta confirmada\./)).toBeVisible();
+  expect((await movements(page)).filter(m => m.type === 'VENTA')).toHaveLength(action === 'cancel' ? 0 : 1);
+});
+
+test('Administración atiende Cajero desactivado y mantiene originador, sin cancelar operaciones ajenas activas', async ({ page, browser, credentials }) => {
+  authData('products'); await login(page, credentials.password, 'e2e.cajero'); await newSale(page); const id = await save(page); await start(page);
+  const before = await sale(page, id); const context = await browser.newContext({ baseURL: 'http://127.0.0.1:5179' });
+  try {
+    const admin = await context.newPage(); await login(admin, credentials.password, 'e2e.admin', `/#/ventas/${id}`);
+    await expect(admin.getByText('Venta de otro responsable: solo consulta.')).toBeVisible();
+    await expect(admin.getByRole('button', { name: 'Cancelar venta', exact: true })).toHaveCount(0);
+    const denied = await admin.request.post(`/api/sales/${id}/cancel`, { headers, data: { revisionId: before.revisionId, paymentId: before.payment.id, confirmed: true, noCashReceived: true } }); expect(denied.status()).toBe(403);
+    authData('deactivate'); await admin.getByRole('button', { name: 'Consultar resultado', exact: true }).click();
+    await openCancel(admin); await confirmCancel(admin); await expect(admin.getByText(/^Venta cancelada\./)).toBeVisible();
+    const after = await sale(admin, id); expect(after.responsible).toEqual(before.responsible); expect(after.resolution.responsible.username).toBe('e2e.admin');
+    expect(after.payment.state).toBe('CANCELADO'); expect(await stock(admin)).toBe(7);
+  } finally { await context.close(); }
 });

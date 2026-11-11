@@ -17,8 +17,12 @@ interface Sale {
   item_count: number; lines: Line[];
   confirmed_at: Date | null; consolidation_blocker: 'PRODUCT_INACTIVE' | 'INSUFFICIENT_STOCK' | 'CONSOLIDATION_FAILED' | null;
   blocked_at: Date | null; fiscal_obligation: 'PENDIENTE' | null;
-  payment_id: string | null; payment_state: 'PENDIENTE' | 'APROBADO'; payment_amount: string;
+  payment_id: string | null; payment_state: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'CANCELADO'; payment_amount: string;
   payment_created_at: Date; received_at: Date | null; payment_username: string; payment_display_name: string;
+  owner_active: boolean; owner_role: string;
+  resolution_kind: 'CANCELACION' | 'CONFIRMACION' | null; resolved_by: string | null; resolved_username: string | null;
+  resolved_display_name: string | null; resolved_at: Date | null; resolved_blocker: Sale['consolidation_blocker'];
+  resolved_blocked_at: Date | null; cash_not_received: boolean | null;
 }
 export function saleFields(body: unknown, keys: string[]): Record<string, unknown> {
   if (!body || typeof body !== 'object' || Array.isArray(body) ||
@@ -56,19 +60,26 @@ export async function saleDomain<T>(work: () => Promise<T>): Promise<T> {
 const money = (value: string) => formatArs(parseArs(value));
 const summaryColumns = `s.*,r.reviewed_at,r.total,
   pay.id payment_id,pay.state payment_state,pay.amount::text payment_amount,pay.created_at payment_created_at,pay.received_at,
-  pay.username payment_username,pay.display_name payment_display_name`;
-const summaryTables = `sgci.sales s JOIN sgci.sale_revisions r ON r.id=s.current_revision_id LEFT JOIN sgci.payments pay ON pay.sale_id=s.id`;
-function presentSummary(row: Omit<Sale, 'item_count' | 'lines'>) {
+  pay.username payment_username,pay.display_name payment_display_name,u.active owner_active,u.role owner_role`;
+const summaryTables = `sgci.sales s JOIN sgci.users u ON u.id=s.responsible_id JOIN sgci.sale_revisions r ON r.id=s.current_revision_id LEFT JOIN sgci.payments pay ON pay.sale_id=s.id`;
+function presentSummary(row: Omit<Sale, 'item_count' | 'lines'>, principal: Principal) {
+  const web = principal.channel === 'WEB'; const admin = principal.role === 'ADMINISTRADOR';
   return { id: row.id, responsible: { id: row.responsible_id, username: row.username, displayName: row.display_name },
     state: row.state, currency: row.currency, createdAt: row.created_at, fixedAt: row.fixed_at,
     revisionId: row.current_revision_id, reviewedAt: row.reviewed_at, total: money(row.total),
     confirmedAt: row.confirmed_at, fiscalObligation: row.fiscal_obligation, invoice: null,
     consolidation: { requiresAdministrator: row.consolidation_blocker !== null, reason: row.consolidation_blocker, blockedAt: row.blocked_at },
+    actions: { cancel: web && row.state === 'PENDIENTE' && row.consolidation_blocker === null && row.payment_state !== 'APROBADO' &&
+      (row.responsible_id === principal.userId || (admin && !row.owner_active && row.owner_role === 'CAJERO')),
+    confirm: web && admin && row.state === 'PENDIENTE' && row.payment_state === 'APROBADO' },
+    resolution: row.resolution_kind === null ? null : { kind: row.resolution_kind, at: row.resolved_at,
+      responsible: { id: row.resolved_by, username: row.resolved_username, displayName: row.resolved_display_name },
+      previousBlocker: row.resolved_blocker, previousBlockedAt: row.resolved_blocked_at, noCashReceived: row.cash_not_received },
     payment: row.payment_id === null ? null : { id: row.payment_id, method: 'EFECTIVO' as const, state: row.payment_state,
       amount: money(row.payment_amount), currency: row.currency, createdAt: row.payment_created_at, receivedAt: row.received_at,
       responsible: { id: row.responsible_id, username: row.payment_username, displayName: row.payment_display_name } } };
 }
-async function read(db: Pool | PoolClient, owner: string | null, id: string, after: string | null = null, revision?: string) {
+async function read(db: Pool | PoolClient, principal: Principal, owner: string | null, id: string, after: string | null = null, revision?: string) {
   // One statement sees one current revision; its immutable lines keep pagination coherent.
   const { rows } = await db.query<Sale>(`SELECT ${summaryColumns},
     (SELECT count(*)::integer FROM sgci.sale_lines WHERE revision_id=r.id) item_count,
@@ -82,7 +93,7 @@ async function read(db: Pool | PoolClient, owner: string | null, id: string, aft
   if (!row) throw new HttpError('NOT_FOUND');
   if (revision && revision.toLowerCase() !== row.current_revision_id) throw new HttpError('SALE_CHANGED');
   const items = row.lines.slice(0, 100).map(line => ({ ...line, unitPrice: money(line.unitPrice), subtotal: money(line.subtotal) }));
-  return { ...presentSummary(row), itemCount: row.item_count, items, next: row.lines.length > 100 ? items.at(-1)!.productId : null };
+  return { ...presentSummary(row, principal), itemCount: row.item_count, items, next: row.lines.length > 100 ? items.at(-1)!.productId : null };
 }
 
 export class SaleService {
@@ -99,7 +110,7 @@ export class SaleService {
       AND ($4::timestamptz IS NULL OR (s.created_at,s.id)<($4,$5::uuid))
       ORDER BY s.created_at DESC,s.id DESC LIMIT 101`, [bounds.start, bounds.endExclusive, filter.state, filter.after?.createdAt ?? null, filter.after?.id ?? null]);
     const page = rows.slice(0, 100);
-    return { sales: page.map(presentSummary), next: rows.length > 100 ? saleCursor(filter, page.at(-1)!) : null };
+    return { sales: page.map(row => presentSummary(row, principal)), next: rows.length > 100 ? saleCursor(filter, page.at(-1)!) : null };
   }
 
   async create(principal: Principal, body: unknown) {
@@ -120,19 +131,19 @@ export class SaleService {
   private async prepare(principal: Principal, id: string, expected: string | null, items: Item[] | null) {
     return saleDomain(() => withTransaction(this.pool, async client => {
       await client.query('SELECT sgci.prepare_sale($1,$2,$3,$4)', [principal.userId, id, expected, items === null ? null : JSON.stringify(items)]);
-      return read(client, principal.userId, id);
+      return read(client, principal, principal.userId, id);
     }));
   }
   async get(principal: Principal, value: unknown, query: Record<string, unknown> = {}) {
     authorize(principal, 'sales.read');
     if (Object.keys(query).some(key => !['after', 'revisionId'].includes(key)) ||
         (query.after !== undefined && query.revisionId === undefined)) throw new HttpError('INVALID_INPUT');
-    return read(this.pool, null, productId(value), query.after === undefined ? null : productId(query.after),
+    return read(this.pool, principal, null, productId(value), query.after === undefined ? null : productId(query.after),
       query.revisionId === undefined ? undefined : productId(query.revisionId));
   }
   async getOwn(principal: Principal, value: unknown) {
     authorize(principal, 'sales.create');
-    return read(this.pool, principal.userId, productId(value));
+    return read(this.pool, principal, principal.userId, productId(value));
   }
 }
 
@@ -145,6 +156,6 @@ export async function fixSaleForCollection(client: PoolClient, principal: Princi
   const id = productId(value); const revision = productId(input.revisionId);
   return saleDomain(async () => {
     await client.query('SELECT sgci.fix_sale_for_collection($1,$2,$3)', [principal.userId, id, revision]);
-    return read(client, principal.userId, id);
+    return read(client, principal, principal.userId, id);
   });
 }

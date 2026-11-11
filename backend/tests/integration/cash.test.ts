@@ -54,7 +54,7 @@ test('efectivo, evidencia durable y confirmación comercial con PostgreSQL y HTT
     await stock.confirm(login.principal, review.id, { confirmed: true });
     await owner.query('SELECT sgci.prepare_sale($1,$2,NULL,$3)', [login.principal.userId, s, JSON.stringify([{ productId: p, quantity: 2 }])]);
     const before = (await owner.query('SELECT * FROM sgci.sale_lines')).rows;
-    assert.deepEqual(await applyMigrations(owner), ['0007_cash_sales.sql', '0008_sale_queries.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.deepEqual((await owner.query('SELECT * FROM sgci.sale_lines')).rows, before);
     assert.equal((await oldAuth.authenticate(token, 'WEB')).userId, login.principal.userId);
@@ -71,7 +71,8 @@ test('efectivo, evidencia durable y confirmación comercial con PostgreSQL y HTT
   await owner.query(`GRANT SELECT,INSERT,UPDATE ON sgci.sessions,sgci.login_limits TO "${appUser}"`);
   await owner.query(`GRANT EXECUTE ON FUNCTION sgci.prepare_sale(uuid,uuid,uuid,jsonb),sgci.fix_sale_for_collection(uuid,uuid,uuid),
     sgci.start_cash_payment(uuid,uuid,uuid),sgci.receive_cash_payment(uuid,uuid,uuid,boolean),
-    sgci.consolidate_cash_sale(uuid,uuid),sgci.record_cash_consolidation_failure(uuid,uuid,uuid) TO "${appUser}"`);
+    sgci.consolidate_cash_sale(uuid,uuid),sgci.record_cash_consolidation_failure(uuid,uuid,uuid),
+    sgci.cancel_sale(uuid,uuid,uuid,uuid,boolean),sgci.resolve_cash_sale(uuid,uuid,uuid) TO "${appUser}"`);
   const hash = await hashPassword(password);
   for (const name of ['caja.cash', 'otra.cash', 'baja.cash']) await owner.query('INSERT INTO sgci.users(id,username,display_name,password_hash) VALUES($1,$2,$2,$3)', [randomUUID(), name, hash]);
   const auth = new AuthService(pool, authConfig);
@@ -276,6 +277,136 @@ test('efectivo, evidencia durable y confirmación comercial con PostgreSQL y HTT
     await assert.rejects(owner.query('DELETE FROM sgci.payments WHERE sale_id=$1', [sale.id]), { code: 'P2102' });
     await assert.rejects(owner.query("UPDATE sgci.sales SET state='PENDIENTE',confirmed_at=NULL,fiscal_obligation=NULL WHERE id=$1", [sale.id]), { code: 'P2102' });
     await assert.rejects(owner.query('DELETE FROM sgci.stock_movements WHERE sale_id=$1', [sale.id]), { code: 'P0001' });
+  });
+  const cancellation = (s: Sale) => ({ revisionId: s.revisionId, paymentId: s.payment?.id ?? null, confirmed: true, noCashReceived: true });
+  const cancel = (s: Sale, session = token) => call(`/sales/${s.id}/cancel`, cancellation(s), session);
+  const resolve = (s: Sale, session = token) => call(`/sales/${s.id}/resolve`, { paymentId: s.payment?.id, confirmed: true }, session);
+  const blockedSale = async (session = token) => {
+    const { p, sale } = await draft(1, session); const pending = await start(sale, session);
+    await owner.query('UPDATE sgci.products SET stock=0 WHERE id=$1', [p]);
+    return { p, sale: await receive(pending, session) };
+  };
+  await t.test('cierre propio sin cobro: confirmación explícita, repetición, historia y venta nueva', async () => {
+    const { p, sale } = await draft(10, cash.token);
+    for (const body of [{ ...cancellation(sale), confirmed: false }, { ...cancellation(sale), noCashReceived: false },
+      { ...cancellation(sale), actorId: admin.userId }]) await error(await call(`/sales/${sale.id}/cancel`, body, cash.token), 'INVALID_INPUT', 400);
+    assert.equal((await get(sale, cash.token)).state, 'PENDIENTE');
+    const closed = await result(await cancel(sale, cash.token)); assert.equal(closed.state, 'CANCELADA');
+    assert.equal(closed.resolution?.responsible.id, cash.principal.userId); assert.equal(closed.resolution?.noCashReceived, true);
+    assert.equal(closed.payment, null); assert.equal(closed.confirmedAt, null); assert.equal(closed.fiscalObligation, null);
+    assert.deepEqual(await result(await cancel(sale, cash.token)), closed); assert.deepEqual(closed.items, sale.items);
+    assert.equal((await balance(p)).stock, 10); assert.deepEqual(await moves(sale), []);
+    await error(await call(`/sales/${sale.id}/cash-payment`, { revisionId: sale.revisionId, accepted: true }, cash.token), 'PAYMENT_CONFLICT');
+    await error(await call(`/sales/${sale.id}/preparation`, { expectedRevisionId: sale.revisionId, items: [{ productId: p, quantity: 2 }] }, cash.token), 'PAYMENT_CONFLICT');
+    assert.notEqual((await create([{ productId: p, quantity: 1 }], cash.token)).id, sale.id);
+    await assert.rejects(owner.query('UPDATE sgci.sales SET resolved_username=$2 WHERE id=$1', [sale.id, 'Alterado']), { code: 'P2102' });
+  });
+  await t.test('efectivo pendiente: declaración de no recepción cancela el mismo pago sin borrar ni restituir', async () => {
+    const { p, sale } = await draft(); const pending = await start(sale);
+    await error(await cancel(sale), 'SALE_CHANGED'); // Payment started after the review: stale close cannot silently apply.
+    const closed = await result(await cancel(pending)); assert.equal(closed.payment!.state, 'CANCELADO');
+    assert.equal(closed.payment!.id, pending.payment!.id); assert.equal(closed.payment!.receivedAt, null);
+    assert.equal(closed.fixedAt, pending.fixedAt); assert.deepEqual(closed.items, pending.items);
+    await error(await call(`/sales/${sale.id}/cash-payment/receive`, { paymentId: pending.payment!.id, received: true }), 'PAYMENT_CONFLICT');
+    assert.deepEqual(await result(await cancel(pending)), closed); assert.equal((await balance(p)).stock, 10); assert.deepEqual(await moves(sale), []);
+  });
+  await t.test('rechazo y cancelación definitivos acreditados permiten cierre; no habilitan reemplazo', async () => {
+    // Controlled stored outcomes; no external provider is being exercised or claimed.
+    for (const state of ['RECHAZADO', 'CANCELADO']) {
+      const { sale } = await draft(); const pending = await start(sale);
+      await owner.query('UPDATE sgci.payments SET state=$2 WHERE sale_id=$1', [sale.id, state]);
+      const closed = await result(await cancel(pending)); assert.equal(closed.state, 'CANCELADA'); assert.equal(closed.payment!.state, state);
+      await error(await call(`/sales/${sale.id}/cash-payment`, { revisionId: sale.revisionId, accepted: true }), 'PAYMENT_CONFLICT');
+    }
+  });
+  await t.test('revisión cambiada y ausencia de certeza impiden cancelar sin efectos', async () => {
+    const { p, sale } = await draft();
+    await result(await call(`/sales/${sale.id}/preparation`, { expectedRevisionId: sale.revisionId, items: [{ productId: p, quantity: 2 }] }));
+    await error(await cancel(sale), 'SALE_CHANGED');
+    const pending = await start(await get(sale));
+    for (const noCashReceived of [false, null, 'true']) await error(await call(`/sales/${sale.id}/cancel`, { ...cancellation(pending), noCashReceived }), 'INVALID_INPUT', 400);
+    assert.equal((await get(sale)).state, 'PENDIENTE'); assert.deepEqual(await moves(sale), []);
+  });
+  await t.test('pago aprobado y venta confirmada no admiten cancelación ordinaria', async () => {
+    const { sale } = await blockedSale(); await error(await cancel(sale), 'PAYMENT_CONFLICT');
+    const pending = await start((await draft()).sale);
+    await pool.query('SELECT sgci.receive_cash_payment($1,$2,$3,true)', [admin.userId, pending.id, pending.payment!.id]);
+    await error(await cancel(pending), 'PAYMENT_CONFLICT'); // Also covers the durable receipt before consolidation.
+    const confirmed = await receive(pending); await error(await cancel(confirmed), 'PAYMENT_CONFLICT');
+  });
+  await t.test('solo Administrador confirma excepción; revalida stock/actividad y conserva detalle y originador', async () => {
+    const { p, sale } = await blockedSale(cash.token);
+    await error(await resolve(sale, cash.token), 'FORBIDDEN', 403); await error(await resolve(sale), 'SALE_UNAVAILABLE');
+    assert.deepEqual((await get(sale)).consolidation, sale.consolidation); assert.deepEqual(await moves(sale), []);
+    await owner.query("UPDATE sgci.products SET stock=2,active=false,price=999,name='Posterior' WHERE id=$1", [p]);
+    await error(await resolve(sale), 'SALE_UNAVAILABLE'); assert.equal((await get(sale)).resolution, null);
+    await owner.query('UPDATE sgci.products SET active=true WHERE id=$1', [p]);
+    const confirmed = await result(await resolve(sale)); assert.equal(confirmed.state, 'CONFIRMADA');
+    assert.deepEqual(confirmed.responsible, sale.responsible); assert.deepEqual(confirmed.items, sale.items); assert.deepEqual(confirmed.payment, sale.payment);
+    assert.equal(confirmed.resolution?.responsible.id, admin.userId); assert.equal(confirmed.resolution?.previousBlocker, 'INSUFFICIENT_STOCK');
+    assert.equal(confirmed.resolution?.previousBlockedAt?.toISOString?.() ?? confirmed.resolution?.previousBlockedAt, sale.consolidation.blockedAt);
+    assert.equal((await moves(sale))[0].responsible_id, admin.userId); assert.equal((await moves(sale))[0].username, admin.username);
+    assert.equal((await balance(p)).stock, 1);
+    assert.deepEqual(await result(await resolve(sale)), confirmed); assert.equal((await moves(sale)).length, 1);
+  });
+  await t.test('cajero desactivado: Administrador cancela sin cobro o efectivo no recibido, sin reasignar la operación', async () => {
+    const id = randomUUID(); const username = `caja.${id.slice(0, 8)}`;
+    await owner.query('INSERT INTO sgci.users(id,username,display_name,password_hash) VALUES($1,$2,$2,$3)', [id, username, hash]);
+    const user = await auth.login(username, password, '192.0.2.30', 'WEB');
+    const a = (await draft(10, user.token)).sale; const b = await start((await draft(10, user.token)).sale, user.token);
+    const c = await blockedSale(user.token);
+    await error(await cancel(a), 'FORBIDDEN', 403);
+    await owner.query('UPDATE sgci.users SET active=false WHERE id=$1', [id]);
+    await error(await cancel(a, user.token), 'UNAUTHENTICATED', 401);
+    for (const s of [a, b]) {
+      assert.equal((await get(s)).actions.cancel, true);
+      const closed = await result(await cancel(s)); assert.equal(closed.responsible.id, id); assert.equal(closed.resolution?.responsible.id, admin.userId);
+    }
+    await error(await cancel(c.sale), 'PAYMENT_CONFLICT');
+    await owner.query('UPDATE sgci.products SET stock=1 WHERE id=$1', [c.p]);
+    assert.equal((await result(await resolve(c.sale))).responsible.id, id);
+  });
+  await t.test('autorización por cuenta/canal, origen, confirmación e identidad persistida', async () => {
+    const { sale } = await draft(10, cash.token); const pending = await start(sale, cash.token);
+    for (const session of [token, other.token]) await error(await cancel(pending, session), 'FORBIDDEN', 403);
+    for (const mobile of mobiles) for (const action of ['cancel', 'resolve']) {
+      await error(await call(`/sales/${sale.id}/${action}`, action === 'cancel' ? cancellation(pending) : { paymentId: pending.payment!.id, confirmed: true }, mobile.token, true), 'FORBIDDEN', 403);
+    }
+    await error(await call(`/sales/${sale.id}/resolve`, { paymentId: pending.payment!.id, confirmed: false }), 'INVALID_INPUT', 400);
+    await error(await resolve(pending), 'CASH_NOT_RECEIVED');
+    for (const headers of [{ Origin: origin }, { Cookie: `sgci_session=${token}` }]) {
+      const response = await fetch(`${base}/sales/${sale.id}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(cancellation(pending)) });
+      assert.ok([401,403].includes(response.status));
+    }
+    await assert.rejects(pool.query('SELECT sgci.complete_cash_sale($1,$2,true)', [admin.userId, sale.id]), { code: '42501' });
+    await assert.rejects(pool.query('SELECT sgci.resolve_cash_sale($1,$2,$3)', [cash.principal.userId, sale.id, pending.payment!.id]), { code: 'P2003' });
+    assert.equal((await get(sale, cash.token)).state, 'PENDIENTE');
+  });
+  await t.test('cancelación concurrente con recepción: un solo resultado compatible y sin stock indebido', async () => {
+    for (let n = 0; n < 6; n++) {
+      const { p, sale } = await draft(); const pending = await start(sale);
+      const responses = await Promise.all([cancel(pending), call(`/sales/${sale.id}/cash-payment/receive`, { paymentId: pending.payment!.id, received: true })]);
+      assert.deepEqual(responses.map(r => r.status).sort(), [200,409]);
+      const final = await get(sale); const closed = final.state === 'CANCELADA';
+      assert.ok(closed || final.state === 'CONFIRMADA'); assert.equal(final.payment!.state, closed ? 'CANCELADO' : 'APROBADO');
+      assert.equal((await balance(p)).stock, closed ? 10 : 9); assert.equal((await moves(sale)).length, closed ? 0 : 1);
+    }
+  });
+  await t.test('confirmaciones administrativas concurrentes y recuperación normal no duplican efectos', async () => {
+    const { p, sale } = await blockedSale(); await owner.query('UPDATE sgci.products SET stock=1 WHERE id=$1', [p]);
+    const responses = await Promise.all([resolve(sale), resolve(sale), call(`/sales/${sale.id}/cash-payment/receive`, { paymentId: sale.payment!.id, received: true })]);
+    assert.ok(responses.every(r => r.status === 200));
+    const final = await get(sale); assert.equal(final.state, 'CONFIRMADA'); assert.equal((await moves(sale)).length, 1); assert.equal((await balance(p)).stock, 0);
+    assert.deepEqual(await result(await resolve(sale)), final);
+  });
+  await t.test('fallo durante resolución revierte stock y cierre completos conservando aprobación e impedimento', async () => {
+    const { p, sale } = await blockedSale(); await owner.query('UPDATE sgci.products SET stock=1 WHERE id=$1', [p]);
+    await owner.query("CREATE FUNCTION sgci.fail_resolution_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Fallo inducido'; END $$");
+    await owner.query('CREATE TRIGGER fail_resolution_test BEFORE INSERT ON sgci.stock_movements FOR EACH ROW EXECUTE FUNCTION sgci.fail_resolution_test()');
+    try { await error(await resolve(sale), 'SALE_UNAVAILABLE'); }
+    finally { await owner.query('DROP TRIGGER fail_resolution_test ON sgci.stock_movements'); await owner.query('DROP FUNCTION sgci.fail_resolution_test()'); }
+    assert.deepEqual(await get(sale), sale); assert.equal((await balance(p)).stock, 1); assert.deepEqual(await moves(sale), []);
+    assert.equal((await result(await resolve(sale))).state, 'CONFIRMADA');
   });
   assert.deepEqual(diagnostics, []);
 });

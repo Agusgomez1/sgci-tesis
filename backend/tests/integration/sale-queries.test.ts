@@ -120,9 +120,12 @@ test('consulta histórica de ventas por HTTP y PostgreSQL reales', { timeout: 18
     for (const reader of readers) {
       const page = await list(period, reader); assert.equal(page.sales.length, 4); assert.equal(page.next, null);
       for (const expected of [pending, collecting, confirmed, blocked]) {
-        assert.deepEqual(await get(expected, reader), expected);
+        const actions = { cancel: reader.principal.channel === 'WEB' && expected.state === 'PENDIENTE' && expected.payment?.state !== 'APROBADO' && expected.responsible.id === reader.principal.userId,
+          confirm: reader.principal.channel === 'WEB' && reader.principal.role === 'ADMINISTRADOR' && expected.state === 'PENDIENTE' && expected.payment?.state === 'APROBADO' };
+        const visible = { ...expected, actions };
+        assert.deepEqual(await get(expected, reader), visible);
         const summary = page.sales.find(s => s.id === expected.id)!;
-        assert.deepEqual(summary, Object.fromEntries(Object.entries(expected).filter(([key]) => !['items', 'itemCount', 'next'].includes(key))));
+        assert.deepEqual(summary, Object.fromEntries(Object.entries(visible).filter(([key]) => !['items', 'itemCount', 'next'].includes(key))));
         assert.equal(summary.invoice, null);
       }
     }

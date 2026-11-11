@@ -107,9 +107,13 @@ function SaleFacts({ sale: s }: { sale: SaleSummary }) {
     {s.payment && <><dt>Inicio del pago</dt><dd>{displayStockTime(s.payment.createdAt)} (Buenos Aires)</dd><dt>Recepción declarada</dt><dd>{s.payment.receivedAt ? `${displayStockTime(s.payment.receivedAt)} (Buenos Aires) · ${s.payment.responsible.displayName} (${s.payment.responsible.username})` : 'Todavía no declarada.'}</dd></>}
     <dt>Obligación fiscal</dt><dd>{s.fiscalObligation === 'PENDIENTE' ? 'PENDIENTE: la venta debe facturarse.' : 'No generada: venta sin confirmación.'}</dd>
     <dt>Comprobante</dt><dd>Sin comprobante almacenado.</dd></dl>
-    {s.consolidation.requiresAdministrator && <p className="session-message" role="status">Pago aprobado, venta pendiente. {reasons[s.consolidation.reason!]} Requiere resolución del Administrador; esta versión todavía no ofrece esa operación. No vuelvas a cobrar.
+    {s.consolidation.requiresAdministrator && <p className="session-message" role="status">Pago aprobado, venta pendiente. {reasons[s.consolidation.reason!]} Requiere resolución del Administrador. No vuelvas a cobrar.
       {' '}Impedimento registrado el {displayStockTime(s.consolidation.blockedAt!)} (Buenos Aires).</p>}
     {s.state === 'CONFIRMADA' && <p className="session-message" role="status">Venta confirmada. El cobro y los movimientos de stock están registrados. La facturación sigue pendiente.</p>}
+    {s.state === 'CANCELADA' && <p className="session-message" role="status">Venta cancelada. Se conserva su historia; no se restituyó stock. Un nuevo intento requiere una venta nueva.</p>}
+    {s.resolution && <section className="note"><h3>Resolución registrada</h3><p>{s.resolution.kind === 'CANCELACION' ? 'Cancelación' : 'Confirmación administrativa'} por {s.resolution.responsible.displayName} ({s.resolution.responsible.username}), el {displayStockTime(s.resolution.at)} (Buenos Aires).</p>
+      {s.resolution.noCashReceived && <p>Declaración conservada: no se recibió dinero y no hay incertidumbre de cobro.</p>}
+      {s.resolution.previousBlocker && <p>Impedimento anterior: {reasons[s.resolution.previousBlocker]} Registrado el {displayStockTime(s.resolution.previousBlockedAt!)} (Buenos Aires).</p>}</section>}
   </>;
 }
 function Lines({ items }: { items: SaleLine[] }) {
@@ -120,11 +124,13 @@ function SaleDetail({ id, isNew, store, userId }: { id: string; isNew: boolean; 
   const [sale, setSale] = useState<Sale | null>(null); const [missing, setMissing] = useState(false); const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState(''); const [accepted, setAccepted] = useState(false); const [received, setReceived] = useState(false);
   const [editing, setEditing] = useState(false); const [uncertain, setUncertain] = useState(false);
+  const [resolutionForm, setResolutionForm] = useState<'cancel' | 'resolve' | null>(null); const [confirmed, setConfirmed] = useState(false);
   const lock = useRef(false); const request = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
     if (lock.current) return;
     request.current?.abort(); const controller = new AbortController(); request.current = controller;
     setBusy(true); setSale(null); setMissing(false); setAccepted(false); setReceived(false); setEditing(false);
+    setResolutionForm(null); setConfirmed(false);
     const result = await requestSale(id, controller.signal).catch(() => ({ kind: 'offline' as const }));
     if (controller.signal.aborted) return;
     setBusy(false);
@@ -137,6 +143,7 @@ function SaleDetail({ id, isNew, store, userId }: { id: string; isNew: boolean; 
   async function act(action: string, body?: unknown, more = false) {
     if (lock.current) return;
     lock.current = true; setBusy(true); setMessage(''); setAccepted(false); setReceived(false);
+    setConfirmed(false);
     const controller = new AbortController(); request.current = controller;
     const result = await requestSale(id, controller.signal, action, body, more && sale?.next ? { id: sale.next, revision: sale.revisionId } : undefined).catch(() => ({ kind: 'offline' as const }));
     if (controller.signal.aborted) return;
@@ -147,9 +154,14 @@ function SaleDetail({ id, isNew, store, userId }: { id: string; isNew: boolean; 
       }
       setSale(more && sale ? { ...result.value, items: [...sale.items, ...result.value.items] } : result.value);
       setMissing(false); setEditing(false); setUncertain(false);
+      setResolutionForm(null);
       if (isNew) window.location.hash = saleLink(id);
     } else if (denied(result)) store.suspend();
     else if (!more && result.kind === 'http-error' && [400, 409, 413].includes(result.status)) {
+      if (action === 'cancel' || action === 'resolve') {
+        setUncertain(true); setResolutionForm(null);
+        setMessage('La resolución no fue aceptada. La venta o sus condiciones pueden haber cambiado; consultá el resultado antes de continuar. No se fuerza stock ni se supone ausencia de cobro.'); return;
+      }
       setMessage(result.status === 409 ? 'El detalle, precio o disponibilidad cambió. Revisá nuevamente antes de aceptar; la operación solicitada no fue aceptada.' : 'No se aceptaron los datos. Revisá cantidades y productos; el detalle ingresado se conserva.');
     } else {
       setUncertain(true);
@@ -158,7 +170,7 @@ function SaleDetail({ id, isNew, store, userId }: { id: string; isNew: boolean; 
   }
   const own = sale?.responsible.id === userId;
   const complete = !!sale && sale.items.length === sale.itemCount && sale.next === null;
-  const manageable = own && sale?.state === 'PENDIENTE' && !sale.consolidation.requiresAdministrator && !uncertain;
+  const manageable = own && sale?.state === 'PENDIENTE' && !sale.consolidation.requiresAdministrator && !uncertain && !resolutionForm;
   return <>
     <section className="product-panel"><h2>{missing ? 'Nueva venta' : 'Detalle de venta'}</h2><p className="sale-reference">Referencia: {id}</p>
       <Status busy={busy} message={message} />
@@ -166,7 +178,7 @@ function SaleDetail({ id, isNew, store, userId }: { id: string; isNew: boolean; 
       {uncertain && <p>Los valores visibles corresponden a la última lectura; no acreditan el estado actual.</p>}
       {sale && <><SaleFacts sale={sale} /><Lines items={sale.items} /><p>{sale.items.length} de {sale.itemCount} renglones consultados.</p>
         {sale.next && <button className="secondary" disabled={busy || uncertain} onClick={() => void act('', undefined, true)}>Más renglones</button>}
-        {!own && <p>Venta de otro responsable: solo consulta.</p>}
+        {!own && <p>{sale.actions.cancel || sale.actions.confirm ? 'Venta de otro responsable. La resolución administrativa conserva su originador.' : 'Venta de otro responsable: solo consulta.'}</p>}
         {manageable && !sale.fixedAt && !editing && <div className="sale-collection">
           <p>Revisá todos los renglones y el total antes de aceptar. Al iniciar se validan nuevamente precios, productos y stock. No hay reserva de existencias.</p>
           <div className="product-toolbar"><button className="secondary" disabled={busy || !complete} onClick={() => setEditing(true)}>Editar productos y cantidades</button>
@@ -175,10 +187,25 @@ function SaleDetail({ id, isNew, store, userId }: { id: string; isNew: boolean; 
           <div className="product-toolbar"><button disabled={busy || !complete || !accepted} onClick={() => void act('cash-payment', { revisionId: sale.revisionId, accepted: true })}>Iniciar cobro en efectivo</button>
             <a href="#/ventas">No aceptar y volver al historial</a></div><p>Volver conserva la venta pendiente; no la cancela ni cobra. Mercado Pago y POS aún no están disponibles.</p>
         </div>}
-        {manageable && sale.payment && <div className="sale-collection">
+        {manageable && sale.payment && ['PENDIENTE', 'APROBADO'].includes(sale.payment.state) && <div className="sale-collection">
           <p>{sale.payment.state === 'APROBADO' ? 'La recepción ya está registrada. Podés reiterar la misma declaración para completar su resultado, sin recibir dinero otra vez.' : `Recibí el total exacto de ${displayPrice(sale.total)} antes de declararlo. No se admiten pagos parciales.`}</p>
           <label className="sale-check"><input type="checkbox" checked={received} disabled={busy} onChange={e => setReceived(e.target.checked)} />Declaro que recibí el total de {displayPrice(sale.total)} en efectivo.</label>
           <button disabled={busy || !received} onClick={() => void act('cash-payment/receive', { paymentId: sale.payment!.id, received: true })}>{sale.payment.state === 'APROBADO' ? 'Reiterar declaración registrada' : 'Confirmar recepción del efectivo'}</button>
+        </div>}
+        {!uncertain && !editing && <div className="sale-collection">
+          {!resolutionForm && <div className="product-toolbar">
+            {sale.actions.cancel && <button className="secondary" disabled={busy || !complete} onClick={() => { setResolutionForm('cancel'); setConfirmed(false); }}>Cancelar venta</button>}
+            {sale.actions.confirm && <button className="secondary" disabled={busy || !complete} onClick={() => { setResolutionForm('resolve'); setConfirmed(false); }}>Resolver confirmación</button>}
+          </div>}
+          {resolutionForm && <fieldset disabled={busy}><legend>{resolutionForm === 'cancel' ? 'Confirmar cancelación' : 'Confirmación administrativa'}</legend>
+            <p>Venta {sale.id} · Responsable original: {sale.responsible.displayName} · Total: {displayPrice(sale.total)}.</p>
+            <p>{resolutionForm === 'cancel' ? 'Se cerrará definitivamente sin restituir stock. Se conservarán venta y pago; otro intento necesitará una venta nueva. Si recibiste dinero o tenés dudas, desistí de cancelar.' : 'Se revalidarán productos y stock reales para confirmar una sola vez y descontar las cantidades históricas. No cambia el detalle pagado ni se cobra nuevamente. Si falta una condición, continuará pendiente.'}</p>
+            <label className="sale-check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />{resolutionForm === 'cancel' ? 'Declaro que no se recibió dinero ni existe incertidumbre y confirmo el cierre de esta venta.' : 'Confirmo la resolución administrativa de esta venta con el detalle pagado.'}</label>
+            <div className="product-toolbar"><button disabled={!confirmed || !complete} onClick={() => void act(resolutionForm, resolutionForm === 'cancel'
+              ? { revisionId: sale.revisionId, paymentId: sale.payment?.id ?? null, confirmed: true, noCashReceived: true }
+              : { paymentId: sale.payment!.id, confirmed: true })}>{resolutionForm === 'cancel' ? 'Confirmar cancelación' : 'Confirmar resolución'}</button>
+              <button className="secondary" onClick={() => { setResolutionForm(null); setConfirmed(false); }}>Desistir de resolver</button></div>
+          </fieldset>}
         </div>}
       </>}
     </section>

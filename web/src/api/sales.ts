@@ -12,7 +12,10 @@ export interface SaleSummary {
   createdAt: string; reviewedAt: string; revisionId: string; fixedAt: string | null; confirmedAt: string | null;
   fiscalObligation: 'PENDIENTE' | null; invoice: null;
   consolidation: { requiresAdministrator: boolean; reason: 'PRODUCT_INACTIVE' | 'INSUFFICIENT_STOCK' | 'CONSOLIDATION_FAILED' | null; blockedAt: string | null };
-  payment: { id: string; method: 'EFECTIVO'; state: 'PENDIENTE' | 'APROBADO'; amount: string; currency: 'ARS'; createdAt: string; receivedAt: string | null; responsible: Identity } | null;
+  payment: { id: string; method: 'EFECTIVO'; state: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'CANCELADO'; amount: string; currency: 'ARS'; createdAt: string; receivedAt: string | null; responsible: Identity } | null;
+  actions: { cancel: boolean; confirm: boolean };
+  resolution: { kind: 'CANCELACION' | 'CONFIRMACION'; at: string; responsible: Identity;
+    previousBlocker: SaleSummary['consolidation']['reason']; previousBlockedAt: string | null; noCashReceived: boolean } | null;
 }
 export interface Sale extends SaleSummary { items: SaleLine[]; itemCount: number; next: string | null }
 export interface SalePage { sales: SaleSummary[]; next: string | null }
@@ -35,11 +38,21 @@ export function parseSaleSummary(value: unknown): SaleSummary | null {
     ? !['PRODUCT_INACTIVE', 'INSUFFICIENT_STOCK', 'CONSOLIDATION_FAILED'].includes(c.reason ?? '') || !instant(c.blockedAt)
     : c.reason !== null || c.blockedAt !== null)) return null;
   const p = s.payment;
-  if (p !== null && (!p || !uuid(p.id) || p.method !== 'EFECTIVO' || !['PENDIENTE', 'APROBADO'].includes(p.state) ||
+  if (p !== null && (!p || !uuid(p.id) || p.method !== 'EFECTIVO' || !['PENDIENTE', 'APROBADO', 'RECHAZADO', 'CANCELADO'].includes(p.state) ||
       p.currency !== 'ARS' || p.amount !== s.total || !instant(p.createdAt) || !identity(p.responsible) ||
       p.responsible.id !== s.responsible!.id || (p.state === 'APROBADO' ? !instant(p.receivedAt) : p.receivedAt !== null))) return null;
   if ((p === null) !== (s.fixedAt === null) || (c.requiresAdministrator && (s.state !== 'PENDIENTE' || p?.state !== 'APROBADO'))) return null;
   if (s.state === 'CONFIRMADA' && (!instant(s.confirmedAt) || s.fiscalObligation !== 'PENDIENTE' || p?.state !== 'APROBADO')) return null;
+  const a = s.actions; const r = s.resolution;
+  if (!a || typeof a.cancel !== 'boolean' || typeof a.confirm !== 'boolean' ||
+      ((a.cancel || a.confirm) && s.state !== 'PENDIENTE') || (a.cancel && (p?.state === 'APROBADO' || c.requiresAdministrator)) ||
+      (a.confirm && p?.state !== 'APROBADO')) return null;
+  if (r !== null && (!r || !['CANCELACION', 'CONFIRMACION'].includes(r.kind) || !instant(r.at) || !identity(r.responsible) ||
+      typeof r.noCashReceived !== 'boolean' || (r.previousBlocker === null ? r.previousBlockedAt !== null :
+        !['PRODUCT_INACTIVE', 'INSUFFICIENT_STOCK', 'CONSOLIDATION_FAILED'].includes(r.previousBlocker) || !instant(r.previousBlockedAt)) ||
+      (r.kind === 'CANCELACION' ? s.state !== 'CANCELADA' || !r.noCashReceived : s.state !== 'CONFIRMADA' || r.noCashReceived))) return null;
+  if (s.state === 'CANCELADA' && (r?.kind !== 'CANCELACION' || s.confirmedAt !== null || s.fiscalObligation !== null ||
+      (p !== null && !['RECHAZADO', 'CANCELADO'].includes(p.state)))) return null;
   return s as SaleSummary;
 }
 export function parseSale(value: unknown): Sale | null {

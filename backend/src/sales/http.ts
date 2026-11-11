@@ -5,11 +5,13 @@ import type { AuthService } from '../auth/service.ts';
 import { HttpError } from '../http/errors.ts';
 import { SaleService } from './service.ts';
 import { CashService } from './cash.ts';
+import { SaleResolutionService } from './resolution.ts';
 
 export function createSaleRoutes(auth: AuthService): Router {
   const router = Router();
   const service = new SaleService(auth.pool);
   const cash = new CashService(auth.pool);
+  const resolution = new SaleResolutionService(auth.pool);
   router.use('/sales', requireSession(auth), (req, _res, next) => {
     if (req.method === 'POST' && (!req.is('application/json') || Object.keys(req.query).length)) throw new HttpError('INVALID_INPUT');
     next();
@@ -34,6 +36,12 @@ export function createSaleRoutes(auth: AuthService): Router {
   });
   router.post('/sales/:id/cash-payment/receive', async (req, res) => {
     res.json({ sale: await cash.receive(res.locals.principal as Principal, req.params.id, req.body) });
+  });
+  router.post('/sales/:id/cancel', async (req, res) => {
+    res.json({ sale: await resolution.cancel(res.locals.principal as Principal, req.params.id, req.body) });
+  });
+  router.post('/sales/:id/resolve', async (req, res) => {
+    res.json({ sale: await resolution.confirm(res.locals.principal as Principal, req.params.id, req.body) });
   });
   return router;
 }
