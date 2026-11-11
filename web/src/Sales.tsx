@@ -1,0 +1,189 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { displayPrice, listProducts } from './api/products.ts';
+import type { ProductResult } from './api/products.ts';
+import { listSales, quantityInput, requestSale } from './api/sales.ts';
+import type { Sale, SaleFilter, SaleItem, SaleLine, SaleSummary } from './api/sales.ts';
+import { displayStockTime, todayInBuenosAires, uuidPattern, validPeriod } from './api/stock.ts';
+import type { SessionStore } from './session.ts';
+
+const denied = (r: ProductResult<unknown>) => r.kind === 'http-error' && [401, 403].includes(r.status);
+const unavailable = 'No pudimos consultar. Los datos anteriores no se muestran como actuales. Revisá la conexión y volvé a consultar.';
+const saleLink = (id: string) => `#/ventas/${id}`;
+function useRead<T>(load: (signal: AbortSignal) => Promise<ProductResult<T>>, store: SessionStore) {
+  const [value, setValue] = useState<T | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController(); setValue(null); setLoading(true); setError('');
+    void load(controller.signal).catch(() => ({ kind: 'offline' as const })).then(result => {
+      if (controller.signal.aborted) return;
+      setLoading(false);
+      if (result.kind === 'data') setValue(result.value);
+      else if (denied(result)) store.suspend();
+      else setError(unavailable);
+    });
+    return () => controller.abort();
+  }, [load, attempt, store]);
+  return { value, loading, error, refresh: () => { setValue(null); setLoading(true); setAttempt(n => n + 1); } };
+}
+function Status({ busy, message }: { busy: boolean; message: string }) {
+  return <>{busy && <p role="status">Consultando…</p>}{message && <p className="session-message" role="alert">{message}</p>}</>;
+}
+export function Sales({ route, store, userId }: { route: string; store: SessionStore; userId: string }) {
+  const parts = route.split('/'); const isNew = parts[2] === 'nueva'; const id = isNew ? parts[3] : parts[2];
+  if (route !== '#/ventas' && (!id || !uuidPattern.test(id) || parts.length !== (isNew ? 4 : 3))) {
+    return <section className="note"><h1>Página no encontrada</h1><a href="#/ventas">Volver a ventas</a></section>;
+  }
+  return <>
+    <div className="page-heading"><p className="eyebrow">Operaciones comerciales</p><h1>Ventas</h1><p>Prepará ventas en efectivo y consultá su historia. Los importes son precios finales en ARS, con IVA incluido.</p></div>
+    <nav className="stock-tabs" aria-label="Ventas"><a href="#/ventas">Historial de ventas</a><button className="secondary" onClick={() => { window.location.hash = `#/ventas/nueva/${crypto.randomUUID()}`; }}>Nueva venta</button></nav>
+    {id ? <SaleDetail id={id} isNew={isNew} store={store} userId={userId} /> : <SalesList store={store} />}
+  </>;
+}
+function SalesList({ store }: { store: SessionStore }) {
+  const [filter, setFilter] = useState<SaleFilter>({ from: todayInBuenosAires(), through: todayInBuenosAires(), state: '' });
+  const [query, setQuery] = useState({ filter, after: null as string | null }); const [message, setMessage] = useState('');
+  const load = useCallback((signal: AbortSignal) => listSales(query.filter, query.after, signal), [query]);
+  const { value: page, loading, error } = useRead(load, store);
+  return <section className="product-panel"><h2>Historial de ventas</h2><p>Fecha de registro, días completos de Buenos Aires. Incluye ventas de todos los responsables.</p>
+    <form className="stock-filters" onSubmit={e => {
+      e.preventDefault(); if (!validPeriod(filter.from, filter.through)) { setMessage('Ingresá un período válido: desde no puede ser posterior a hasta.'); return; }
+      setMessage(''); setQuery({ filter: { ...filter }, after: null });
+    }}>
+      <label>Desde<input type="date" value={filter.from} onChange={e => setFilter({ ...filter, from: e.target.value })} /></label>
+      <label>Hasta<input type="date" value={filter.through} onChange={e => setFilter({ ...filter, through: e.target.value })} /></label>
+      <div className="sale-filter"><label htmlFor="sale-state">Estado</label><select id="sale-state" value={filter.state} onChange={e => setFilter({ ...filter, state: e.target.value as SaleFilter['state'] })}>
+        <option value="">Todos</option>{['PENDIENTE', 'CONFIRMADA', 'CANCELADA', 'ANULADA'].map(state => <option key={state}>{state}</option>)}</select></div>
+      <button disabled={loading}>Consultar ventas</button>
+    </form><Status busy={loading} message={message || error} />
+    {page && <><p>Consulta aplicada: {query.filter.from} al {query.filter.through} · {query.filter.state || 'Todos los estados'}.</p>
+      {!page.sales.length ? <p>No hay ventas en esta página para el período y estado consultados.</p> : <div className="table-scroll"><table className="product-table">
+        <thead><tr><th>Registro (Buenos Aires)</th><th>Responsable</th><th>Estado</th><th>Total</th><th>Pago</th><th>Detalle</th></tr></thead>
+        <tbody>{page.sales.map(s => <tr key={s.id}><td>{displayStockTime(s.createdAt)}</td><td>{s.responsible.displayName}</td><td>{s.state}</td><td>{displayPrice(s.total)}</td>
+          <td>{s.payment ? `Efectivo · ${s.payment.state}` : 'Sin cobro iniciado'}{s.consolidation.requiresAdministrator && <p>Requiere Administrador</p>}</td><td><a href={saleLink(s.id)}>Ver venta <span className="sale-reference">{s.id}</span></a></td></tr>)}</tbody>
+      </table></div>}
+      <div className="product-toolbar"><button className="secondary" disabled={loading || !query.after} onClick={() => setQuery({ ...query, after: null })}>Primera página</button><span>Hasta 100 ventas por página</span>
+        <button className="secondary" disabled={loading || !page.next} onClick={() => setQuery({ ...query, after: page.next })}>Siguiente página</button></div></>}
+  </section>;
+}
+interface DraftLine extends SaleItem { code: string; name: string }
+function SaleEditor({ store, initial, busy, onSave, onDismiss }: { store: SessionStore; initial: DraftLine[]; busy: boolean; onSave: (items: SaleItem[]) => void; onDismiss?: () => void }) {
+  const [lines, setLines] = useState(initial); const [after, setAfter] = useState<string | null>(null); const [productId, setProductId] = useState('');
+  const [quantity, setQuantity] = useState('1'); const [message, setMessage] = useState('');
+  const load = useCallback((signal: AbortSignal) => listProducts(after, signal), [after]);
+  const { value: page, loading, error, refresh } = useRead(load, store);
+  function add() {
+    const product = page?.products.find(p => p.id === productId && p.active); const count = quantityInput(quantity);
+    const existing = lines.find(l => l.productId === productId); const accumulated = (existing?.quantity ?? 0) + (count ?? 0);
+    if (!product || !count || accumulated > 2147483647) { setMessage('Elegí un producto activo y una cantidad entera positiva dentro del límite de unidades.'); return; }
+    setLines(existing ? lines.map(l => l === existing ? { ...l, quantity: accumulated } : l) : [...lines, { productId, code: product.code, name: product.name, quantity: count }]);
+    setMessage(''); setQuantity('1');
+  }
+  return <section className="product-panel"><h2>Detalle a preparar</h2><p>Agregar un producto repetido acumula sus unidades. La preparación valida precios y stock; no reserva ni descuenta existencias.</p>
+    <fieldset className="sale-editor" disabled={busy}>
+      <div className="product-form"><label htmlFor="sale-product">Producto</label><select id="sale-product" value={productId} onChange={e => setProductId(e.target.value)}>
+        <option value="">Seleccionar producto de esta página</option>{page?.products.filter(p => p.active).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name} · {displayPrice(p.price)} · {p.stock} unidades</option>)}</select>
+        <label htmlFor="sale-quantity">Cantidad a agregar</label><input id="sale-quantity" inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value)} />
+        <button disabled={loading || !page} onClick={add}>Agregar producto</button></div>
+      <Status busy={loading} message={error} />
+      {page && !page.products.some(p => p.active) && <p>No hay productos activos en esta página.</p>}
+      <div className="product-toolbar"><button className="secondary" disabled={loading} onClick={() => { setProductId(''); refresh(); }}>Actualizar catálogo</button>
+        <button className="secondary" disabled={loading || !after} onClick={() => { setAfter(null); setProductId(''); }}>Primeros productos</button>
+        <button className="secondary" disabled={loading || !page?.next} onClick={() => { setAfter(page!.next); setProductId(''); }}>Más productos</button></div>
+      {lines.length > 0 && <div className="table-scroll"><table className="product-table"><thead><tr><th>Producto</th><th>Cantidad</th><th>Acción</th></tr></thead>
+        <tbody>{lines.map(l => <tr key={l.productId}><td>{l.code} · {l.name}</td><td>{l.quantity} unidades</td><td><button className="secondary" aria-label={`Quitar ${l.code}`} onClick={() => setLines(lines.filter(other => other !== l))}>Quitar</button></td></tr>)}</tbody></table></div>}
+      {message && <p role="alert" className="session-message">{message}</p>}
+      <div className="product-toolbar"><button disabled={!lines.length} onClick={() => onSave(lines.map(({ productId: id, quantity: count }) => ({ productId: id, quantity: count })))}>Guardar y revisar detalle</button>
+        {onDismiss && <button className="secondary" onClick={onDismiss}>Descartar edición</button>}</div>
+    </fieldset>
+  </section>;
+}
+function SaleFacts({ sale: s }: { sale: SaleSummary }) {
+  const reasons = { PRODUCT_INACTIVE: 'Producto inactivo.', INSUFFICIENT_STOCK: 'Stock insuficiente.', CONSOLIDATION_FAILED: 'No se pudo completar la confirmación comercial.' };
+  return <><dl className="product-details"><dt>Estado comercial</dt><dd>{s.state}</dd><dt>Responsable original</dt><dd>{s.responsible.displayName} ({s.responsible.username})</dd>
+    <dt>Registro</dt><dd>{displayStockTime(s.createdAt)} (Buenos Aires)</dd><dt>Revisión del detalle</dt><dd>{displayStockTime(s.reviewedAt)} (Buenos Aires)</dd>
+    <dt>Importes fijados</dt><dd>{s.fixedAt ? `${displayStockTime(s.fixedAt)} (Buenos Aires)` : 'Todavía no se inició el cobro.'}</dd>
+    <dt>Confirmación</dt><dd>{s.confirmedAt ? `${displayStockTime(s.confirmedAt)} (Buenos Aires)` : 'Sin confirmación comercial.'}</dd>
+    <dt>Total final</dt><dd><strong>{displayPrice(s.total)}</strong></dd><dt>Pago</dt><dd>{s.payment ? `Efectivo · ${s.payment.state} · ${displayPrice(s.payment.amount)}` : 'Sin cobro iniciado.'}</dd>
+    {s.payment && <><dt>Inicio del pago</dt><dd>{displayStockTime(s.payment.createdAt)} (Buenos Aires)</dd><dt>Recepción declarada</dt><dd>{s.payment.receivedAt ? `${displayStockTime(s.payment.receivedAt)} (Buenos Aires) · ${s.payment.responsible.displayName} (${s.payment.responsible.username})` : 'Todavía no declarada.'}</dd></>}
+    <dt>Obligación fiscal</dt><dd>{s.fiscalObligation === 'PENDIENTE' ? 'PENDIENTE: la venta debe facturarse.' : 'No generada: venta sin confirmación.'}</dd>
+    <dt>Comprobante</dt><dd>Sin comprobante almacenado.</dd></dl>
+    {s.consolidation.requiresAdministrator && <p className="session-message" role="status">Pago aprobado, venta pendiente. {reasons[s.consolidation.reason!]} Requiere resolución del Administrador; esta versión todavía no ofrece esa operación. No vuelvas a cobrar.
+      {' '}Impedimento registrado el {displayStockTime(s.consolidation.blockedAt!)} (Buenos Aires).</p>}
+    {s.state === 'CONFIRMADA' && <p className="session-message" role="status">Venta confirmada. El cobro y los movimientos de stock están registrados. La facturación sigue pendiente.</p>}
+  </>;
+}
+function Lines({ items }: { items: SaleLine[] }) {
+  return <div className="table-scroll"><table className="product-table"><thead><tr><th>Producto histórico</th><th>Cantidad</th><th>Precio final unitario</th><th>Subtotal</th></tr></thead>
+    <tbody>{items.map(l => <tr key={l.productId}><td>{l.code} · {l.name}{l.description && <p className="product-description">{l.description}</p>}</td><td>{l.quantity}</td><td>{displayPrice(l.unitPrice)}</td><td>{displayPrice(l.subtotal)}</td></tr>)}</tbody></table></div>;
+}
+function SaleDetail({ id, isNew, store, userId }: { id: string; isNew: boolean; store: SessionStore; userId: string }) {
+  const [sale, setSale] = useState<Sale | null>(null); const [missing, setMissing] = useState(false); const [busy, setBusy] = useState(true);
+  const [message, setMessage] = useState(''); const [accepted, setAccepted] = useState(false); const [received, setReceived] = useState(false);
+  const [editing, setEditing] = useState(false); const [uncertain, setUncertain] = useState(false);
+  const lock = useRef(false); const request = useRef<AbortController | null>(null);
+  const load = useCallback(async () => {
+    if (lock.current) return;
+    request.current?.abort(); const controller = new AbortController(); request.current = controller;
+    setBusy(true); setSale(null); setMissing(false); setAccepted(false); setReceived(false); setEditing(false);
+    const result = await requestSale(id, controller.signal).catch(() => ({ kind: 'offline' as const }));
+    if (controller.signal.aborted) return;
+    setBusy(false);
+    if (result.kind === 'data') { setSale(result.value); setMessage(''); setUncertain(false); }
+    else if (denied(result)) store.suspend();
+    else if (result.kind === 'http-error' && result.status === 404 && isNew) { setMissing(true); setMessage(''); setUncertain(false); }
+    else setMessage(result.kind === 'http-error' && result.status === 404 ? 'Venta no encontrada.' : unavailable);
+  }, [id, isNew, store]);
+  useEffect(() => { void load(); return () => request.current?.abort(); }, [load]);
+  async function act(action: string, body?: unknown, more = false) {
+    if (lock.current) return;
+    lock.current = true; setBusy(true); setMessage(''); setAccepted(false); setReceived(false);
+    const controller = new AbortController(); request.current = controller;
+    const result = await requestSale(id, controller.signal, action, body, more && sale?.next ? { id: sale.next, revision: sale.revisionId } : undefined).catch(() => ({ kind: 'offline' as const }));
+    if (controller.signal.aborted) return;
+    lock.current = false; setBusy(false);
+    if (result.kind === 'data') {
+      if (more && sale && (sale.revisionId !== result.value.revisionId || result.value.items.some(l => sale.items.some(old => old.productId === l.productId)))) {
+        setSale(null); setMessage('El detalle cambió. Volvé a consultar la venta completa.'); return;
+      }
+      setSale(more && sale ? { ...result.value, items: [...sale.items, ...result.value.items] } : result.value);
+      setMissing(false); setEditing(false); setUncertain(false);
+      if (isNew) window.location.hash = saleLink(id);
+    } else if (denied(result)) store.suspend();
+    else if (!more && result.kind === 'http-error' && [400, 409, 413].includes(result.status)) {
+      setMessage(result.status === 409 ? 'El detalle, precio o disponibilidad cambió. Revisá nuevamente antes de aceptar; la operación solicitada no fue aceptada.' : 'No se aceptaron los datos. Revisá cantidades y productos; el detalle ingresado se conserva.');
+    } else {
+      setUncertain(true);
+      setMessage(more ? unavailable : 'Resultado sin confirmar. La operación puede haberse registrado. Consultá esta misma venta antes de continuar; no vuelvas a cobrar ni crees una venta sustituta.');
+    }
+  }
+  const own = sale?.responsible.id === userId;
+  const complete = !!sale && sale.items.length === sale.itemCount && sale.next === null;
+  const manageable = own && sale?.state === 'PENDIENTE' && !sale.consolidation.requiresAdministrator && !uncertain;
+  return <>
+    <section className="product-panel"><h2>{missing ? 'Nueva venta' : 'Detalle de venta'}</h2><p className="sale-reference">Referencia: {id}</p>
+      <Status busy={busy} message={message} />
+      <div className="product-toolbar"><button className="secondary" disabled={busy} onClick={() => void load()}>Consultar resultado</button></div>
+      {uncertain && <p>Los valores visibles corresponden a la última lectura; no acreditan el estado actual.</p>}
+      {sale && <><SaleFacts sale={sale} /><Lines items={sale.items} /><p>{sale.items.length} de {sale.itemCount} renglones consultados.</p>
+        {sale.next && <button className="secondary" disabled={busy || uncertain} onClick={() => void act('', undefined, true)}>Más renglones</button>}
+        {!own && <p>Venta de otro responsable: solo consulta.</p>}
+        {manageable && !sale.fixedAt && !editing && <div className="sale-collection">
+          <p>Revisá todos los renglones y el total antes de aceptar. Al iniciar se validan nuevamente precios, productos y stock. No hay reserva de existencias.</p>
+          <div className="product-toolbar"><button className="secondary" disabled={busy || !complete} onClick={() => setEditing(true)}>Editar productos y cantidades</button>
+            <button className="secondary" disabled={busy} onClick={() => void act('review', { expectedRevisionId: sale.revisionId })}>Revisar precios y disponibilidad</button></div>
+          <label className="sale-check"><input type="checkbox" checked={accepted} disabled={busy || !complete} onChange={e => setAccepted(e.target.checked)} />Acepto este detalle y el total de {displayPrice(sale.total)}.</label>
+          <div className="product-toolbar"><button disabled={busy || !complete || !accepted} onClick={() => void act('cash-payment', { revisionId: sale.revisionId, accepted: true })}>Iniciar cobro en efectivo</button>
+            <a href="#/ventas">No aceptar y volver al historial</a></div><p>Volver conserva la venta pendiente; no la cancela ni cobra. Mercado Pago y POS aún no están disponibles.</p>
+        </div>}
+        {manageable && sale.payment && <div className="sale-collection">
+          <p>{sale.payment.state === 'APROBADO' ? 'La recepción ya está registrada. Podés reiterar la misma declaración para completar su resultado, sin recibir dinero otra vez.' : `Recibí el total exacto de ${displayPrice(sale.total)} antes de declararlo. No se admiten pagos parciales.`}</p>
+          <label className="sale-check"><input type="checkbox" checked={received} disabled={busy} onChange={e => setReceived(e.target.checked)} />Declaro que recibí el total de {displayPrice(sale.total)} en efectivo.</label>
+          <button disabled={busy || !received} onClick={() => void act('cash-payment/receive', { paymentId: sale.payment!.id, received: true })}>{sale.payment.state === 'APROBADO' ? 'Reiterar declaración registrada' : 'Confirmar recepción del efectivo'}</button>
+        </div>}
+      </>}
+    </section>
+    {((missing && isNew) || (editing && sale && !sale.fixedAt)) && <SaleEditor store={store} initial={sale?.items ?? []} busy={busy || uncertain}
+      onSave={items => void act(sale ? 'preparation' : 'create', sale ? { expectedRevisionId: sale.revisionId, items } : { id, items })}
+      {...(sale ? { onDismiss: () => setEditing(false) } : {})} />}
+  </>;
+}

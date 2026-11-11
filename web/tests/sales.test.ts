@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { parseSale, parseSalePage, parseSaleSummary, quantityInput } from '../src/api/sales.ts';
+const id = '00000000-0000-0000-0000-000000000001';
+const at = '2026-11-11T15:00:00.000Z';
+const responsible = { id, username: 'operador', displayName: 'Operador' };
+function prepared() {
+  return { id, responsible, state: 'PENDIENTE', currency: 'ARS', total: '9007199254740993.17', createdAt: at, reviewedAt: at,
+    revisionId: id, fixedAt: null, confirmedAt: null, fiscalObligation: null, invoice: null, payment: null,
+    consolidation: { requiresAdministrator: false, reason: null, blockedAt: null }, itemCount: 1, next: null,
+    items: [{ productId: id, code: 'P', name: 'Producto', description: '', quantity: 1, unitPrice: '9007199254740993.17', subtotal: '9007199254740993.17' }] };
+}
+test('detalle y lista conservan centavos fuera del entero seguro y distinguen obligación de comprobante', () => {
+  const s = prepared(); assert.equal(parseSale(s)?.total, s.total);
+  const confirmed = { ...s, state: 'CONFIRMADA', fixedAt: at, confirmedAt: at, fiscalObligation: 'PENDIENTE',
+    payment: { id, method: 'EFECTIVO', state: 'APROBADO', amount: s.total, currency: 'ARS', createdAt: at, receivedAt: at, responsible } };
+  assert.ok(parseSale(confirmed)); assert.equal(parseSalePage({ sales: [confirmed], next: null })?.sales[0]?.invoice, null);
+  assert.equal(parseSaleSummary({ ...confirmed, fiscalObligation: null }), null);
+});
+test('rechaza una confirmación sin pago, una recepción ausente y un impedimento contradictorio', () => {
+  const s = prepared(); assert.equal(parseSale({ ...s, state: 'CONFIRMADA' }), null);
+  assert.equal(parseSale({ ...s, consolidation: { requiresAdministrator: true, reason: 'INSUFFICIENT_STOCK', blockedAt: at } }), null);
+  assert.equal(parseSale({ ...s, fixedAt: at }), null);
+  assert.equal(parseSale({ ...s, fixedAt: at, payment: { id, method: 'EFECTIVO', state: 'APROBADO', amount: s.total, currency: 'ARS', createdAt: at, receivedAt: null, responsible } }), null);
+});
+test('pago aprobado con impedimento permanece pendiente y mantiene su importe', () => {
+  const s = prepared();
+  const blocked = { ...s, fixedAt: at, payment: { id, method: 'EFECTIVO', state: 'APROBADO', amount: s.total, currency: 'ARS', createdAt: at, receivedAt: at, responsible },
+    consolidation: { requiresAdministrator: true, reason: 'INSUFFICIENT_STOCK', blockedAt: at } };
+  assert.ok(parseSale(blocked)); assert.equal(parseSale({ ...blocked, payment: { ...blocked.payment, amount: '1.00' } }), null);
+});
+test('rechaza renglones duplicados, montos inconsistentes, números y respuestas malformadas', () => {
+  const s = prepared();
+  for (const bad of [null, {}, { ...s, items: null }, { ...s, items: [null] }, { ...s, responsible: null },
+    { ...s, items: [...s.items, ...s.items], itemCount: 2 }, { ...s, total: 12.34 }, { ...s, total: '1.00' },
+    { ...s, items: [{ ...s.items[0], quantity: 2 }] }, { ...s, invoice: {} }]) assert.equal(parseSale(bad), null);
+});
+test('admite detalle paginado sin imponer máximo comercial y rechaza cursor incongruente', () => {
+  const s = prepared(); const page = { ...s, itemCount: 101, total: '9007199254740994.17', next: id };
+  assert.ok(parseSale(page)); assert.equal(parseSale({ ...page, next: '00000000-0000-0000-0000-000000000002' }), null);
+  assert.ok(parseSalePage({ sales: [], next: null })); assert.equal(parseSalePage({ sales: [], next: 'abc' }), null);
+  assert.equal(parseSalePage({ sales: [s, s], next: null }), null);
+  assert.equal(parseSalePage({ sales: [s], next: '<script>' }), null);
+});
+test('cantidades enteras positivas sin decimales, desbordes ni notación exponencial', () => {
+  for (const value of ['', '0', '-1', '1.5', '1e2', '2147483648']) assert.equal(quantityInput(value), null);
+  assert.equal(quantityInput('2'), 2); assert.equal(quantityInput('2147483647'), 2147483647);
+});

@@ -103,6 +103,13 @@ footer { display: flex; gap: 20px; justify-content: space-between; max-width: 11
 .stock-history caption { text-align: left; margin-bottom: 12px; color: #596d67; }
 .stock-origin { margin-top: 20px; font-size: 13px; overflow-wrap: anywhere; }
 .stock-origin summary { cursor: pointer; }
+.sale-reference { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.sale-filter { display: grid; gap: 6px; }
+.sale-editor { border: 0; padding: 0; margin: 0; min-width: 0; }
+.sale-collection { border-top: 1px solid #dce5df; margin-top: 24px; padding-top: 24px; }
+.sale-check { display: flex; align-items: center; gap: 12px; margin: 20px 0; font-weight: 600; }
+.sale-check input { width: 20px; height: 20px; flex-shrink: 0; }
+.stock-filters select, .product-form select { font: inherit; color: inherit; padding: 10px; border: 1px solid #8da49b; border-radius: 6px; background: white; max-width: 100%; }
 @media (max-width: 800px) {
   .header-inner { gap: 24px; padding: 16px 24px; flex-wrap: wrap; }
   .stage { display: none; }

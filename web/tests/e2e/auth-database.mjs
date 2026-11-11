@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { applyMigrations } from '../../../backend/src/db/migrations.ts';
 import { hashPassword } from '../../../backend/src/auth/password.ts';
 import { StockService } from '../../../backend/src/stock/service.ts';
+import { SaleService } from '../../../backend/src/sales/service.ts';
 
 const requireBackend = createRequire(new URL('../../../backend/package.json', import.meta.url));
 const { Pool } = requireBackend('pg');
@@ -61,6 +62,19 @@ try {
     for (let n = 1; n <= 101; n++) {
       const review = await stock.review(principal, '00000000-0000-0000-0000-000000000001', { count: 7 + n, reason: `Conteo histórico ${n}` });
       await stock.confirm(principal, review.id, { confirmed: true });
+    }
+  } else if (action === 'sales-pages' || action === 'sale-lines') {
+    const actor = (await pool.query("SELECT id,username,display_name FROM sgci.users WHERE role='ADMINISTRADOR'")).rows[0];
+    const principal = { userId: actor.id, username: actor.username, displayName: actor.display_name, role: 'ADMINISTRADOR', channel: 'WEB', expiresAt: new Date(Date.now() + 60000) };
+    const sales = new SaleService(pool);
+    if (action === 'sales-pages') {
+      for (let n = 0; n < 101; n++) await sales.create(principal, { id: randomUUID(), items: [{ productId: '00000000-0000-0000-0000-000000000001', quantity: 1 }] });
+    } else {
+      const products = (await pool.query(`INSERT INTO sgci.products (id,code,name,description,price,minimum_stock,stock)
+        SELECT ('10000000-0000-0000-0000-' || lpad(n::text,12,'0'))::uuid, 'L-' || lpad(n::text,3,'0'), 'Renglón ' || n, '', 1.25, 0, 3
+        FROM generate_series(1,101) n RETURNING id`)).rows;
+      const sale = await sales.create(principal, { id: randomUUID(), items: products.map(p => ({ productId: p.id, quantity: 1 })) });
+      process.stdout.write(JSON.stringify({ id: sale.id }));
     }
   } else if (action === 'hide-product') {
     await pool.query("UPDATE sgci.products SET active=false WHERE code='ACT-01'");
