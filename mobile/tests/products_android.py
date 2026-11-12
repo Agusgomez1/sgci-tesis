@@ -50,6 +50,9 @@ def read(label):
 
 
 class FaultProxy(a.Proxy):
+    # Avoid premature EOF for full catalog pages in the Android emulator.
+    protocol_version = 'HTTP/1.1'
+
     def handle_request(self):
         if self.path.startswith('/api/products') and a.mode in ('invalid', 'forbidden', 'unavailable'):
             status = {'invalid': 200, 'forbidden': 403, 'unavailable': 503}[a.mode]
