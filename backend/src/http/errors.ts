@@ -10,6 +10,8 @@ const errors = {
   SALE_UNAVAILABLE: { status: 409, message: 'Hay productos no disponibles o stock insuficiente. Revisá la preparación.' },
   CASH_NOT_RECEIVED: { status: 409, message: 'Todavía no se declaró la recepción del efectivo.' },
   PAYMENT_CONFLICT: { status: 409, message: 'La operación no es compatible con el cobro conservado.' },
+  REFUND_CONFLICT: { status: 409, message: 'Ya existe una devolución registrada con otros datos. Consultá el registro conservado.' },
+  SALE_REFUNDED: { status: 409, message: 'La venta pendiente tiene una devolución total registrada y no puede confirmarse.' },
   AUTH_FAILED: { status: 401, message: 'No se pudo iniciar sesión con las credenciales ingresadas.' },
   UNAUTHENTICATED: { status: 401, message: 'Se requiere una sesión vigente.' },
   FORBIDDEN: { status: 403, message: 'Acceso no autorizado.' },

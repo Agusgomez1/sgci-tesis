@@ -54,7 +54,7 @@ test('preparación y aceptación de ventas con PostgreSQL, HTTP y rol restringid
     await owner.query("INSERT INTO sgci.products(id,code,name,description,price,minimum_stock,stock) VALUES($1,'PREVIO','Previo','',1.25,0,7)", [id]);
     const stock = new StockService(owner);
     await stock.confirm(login.principal, (await stock.review(login.principal, id, { count: 8, reason: 'Conteo previo' })).id, { confirmed: true });
-    assert.deepEqual(await applyMigrations(owner), ['0006_sale_preparation.sql', '0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0006_sale_preparation.sql', '0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.equal((await oldAuth.authenticate(oldToken, 'WEB')).username, 'admin.sales');
     assert.equal((await owner.query('SELECT stock FROM sgci.products WHERE id=$1', [id])).rows[0].stock, 8);
@@ -62,7 +62,7 @@ test('preparación y aceptación de ventas con PostgreSQL, HTTP y rol restringid
     assert.equal((await owner.query('SELECT count(*) FROM sgci.sales')).rows[0].count, '0');
   });
   await owner.query(`GRANT USAGE ON SCHEMA sgci TO "${appUser}"`);
-  await owner.query(`GRANT SELECT ON sgci.users,sgci.schema_migrations,sgci.products,sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments TO "${appUser}"`);
+  await owner.query(`GRANT SELECT ON sgci.users,sgci.schema_migrations,sgci.products,sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments,sgci.refunds TO "${appUser}"`);
   await owner.query(`GRANT UPDATE(id) ON sgci.users TO "${appUser}"`);
   await owner.query(`GRANT SELECT,INSERT,UPDATE ON sgci.sessions,sgci.login_limits TO "${appUser}"`);
   await owner.query(`GRANT EXECUTE ON FUNCTION sgci.prepare_sale(uuid,uuid,uuid,jsonb),sgci.fix_sale_for_collection(uuid,uuid,uuid) TO "${appUser}"`);

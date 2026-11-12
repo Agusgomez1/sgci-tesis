@@ -23,6 +23,10 @@ interface Sale {
   resolution_kind: 'CANCELACION' | 'CONFIRMACION' | null; resolved_by: string | null; resolved_username: string | null;
   resolved_display_name: string | null; resolved_at: Date | null; resolved_blocker: Sale['consolidation_blocker'];
   resolved_blocked_at: Date | null; cash_not_received: boolean | null;
+  refund_id: string | null; refund_payment_id: string; refund_method: string; refund_amount: string;
+  refunded_on: string; refund_reason: string; refund_responsible_id: string; refund_username: string;
+  refund_display_name: string; refund_registered_at: Date; refund_returned: boolean;
+  receipt_reference: string | null; missing_receipt_reason: string | null;
 }
 export function saleFields(body: unknown, keys: string[]): Record<string, unknown> {
   if (!body || typeof body !== 'object' || Array.isArray(body) ||
@@ -50,7 +54,7 @@ export async function saleDomain<T>(work: () => Promise<T>): Promise<T> {
     if (error && typeof error === 'object' && 'code' in error) {
       const codes = { P2001: 'INVALID_INPUT', P2002: 'SALE_CHANGED', P2003: 'FORBIDDEN',
         P2004: 'NOT_FOUND', P2005: 'SALE_FIXED', P2006: 'SALE_UNAVAILABLE',
-        P2101: 'CASH_NOT_RECEIVED', P2102: 'PAYMENT_CONFLICT' } as const;
+        P2101: 'CASH_NOT_RECEIVED', P2102: 'PAYMENT_CONFLICT', P2201: 'REFUND_CONFLICT', P2202: 'SALE_REFUNDED' } as const;
       const code = codes[error.code as keyof typeof codes];
       if (code) throw new HttpError(code);
     }
@@ -60,8 +64,13 @@ export async function saleDomain<T>(work: () => Promise<T>): Promise<T> {
 const money = (value: string) => formatArs(parseArs(value));
 const summaryColumns = `s.*,r.reviewed_at,r.total,
   pay.id payment_id,pay.state payment_state,pay.amount::text payment_amount,pay.created_at payment_created_at,pay.received_at,
-  pay.username payment_username,pay.display_name payment_display_name,u.active owner_active,u.role owner_role`;
-const summaryTables = `sgci.sales s JOIN sgci.users u ON u.id=s.responsible_id JOIN sgci.sale_revisions r ON r.id=s.current_revision_id LEFT JOIN sgci.payments pay ON pay.sale_id=s.id`;
+  pay.username payment_username,pay.display_name payment_display_name,u.active owner_active,u.role owner_role,
+  refund.id refund_id,refund.payment_id refund_payment_id,refund.method refund_method,refund.amount::text refund_amount,
+  refund.refunded_on,refund.reason refund_reason,refund.responsible_id refund_responsible_id,refund.username refund_username,
+  refund.display_name refund_display_name,refund.registered_at refund_registered_at,refund.returned refund_returned,
+  refund.receipt_reference,refund.missing_receipt_reason`;
+const summaryTables = `sgci.sales s JOIN sgci.users u ON u.id=s.responsible_id JOIN sgci.sale_revisions r ON r.id=s.current_revision_id
+  LEFT JOIN sgci.payments pay ON pay.sale_id=s.id LEFT JOIN sgci.refunds refund ON refund.sale_id=s.id`;
 function presentSummary(row: Omit<Sale, 'item_count' | 'lines'>, principal: Principal) {
   const web = principal.channel === 'WEB'; const admin = principal.role === 'ADMINISTRADOR';
   return { id: row.id, responsible: { id: row.responsible_id, username: row.username, displayName: row.display_name },
@@ -71,7 +80,12 @@ function presentSummary(row: Omit<Sale, 'item_count' | 'lines'>, principal: Prin
     consolidation: { requiresAdministrator: row.consolidation_blocker !== null, reason: row.consolidation_blocker, blockedAt: row.blocked_at },
     actions: { cancel: web && row.state === 'PENDIENTE' && row.consolidation_blocker === null && row.payment_state !== 'APROBADO' &&
       (row.responsible_id === principal.userId || (admin && !row.owner_active && row.owner_role === 'CAJERO')),
-    confirm: web && admin && row.state === 'PENDIENTE' && row.payment_state === 'APROBADO' },
+    confirm: web && admin && row.state === 'PENDIENTE' && row.payment_state === 'APROBADO' && row.refund_id === null },
+    refund: row.refund_id === null ? null : { id: row.refund_id, paymentId: row.refund_payment_id,
+      method: row.refund_method, amount: money(row.refund_amount), currency: row.currency, refundedOn: row.refunded_on,
+      reason: row.refund_reason, registeredAt: row.refund_registered_at, returned: row.refund_returned,
+      responsible: { id: row.refund_responsible_id, username: row.refund_username, displayName: row.refund_display_name },
+      receiptReference: row.receipt_reference, missingReceiptReason: row.missing_receipt_reason },
     resolution: row.resolution_kind === null ? null : { kind: row.resolution_kind, at: row.resolved_at,
       responsible: { id: row.resolved_by, username: row.resolved_username, displayName: row.resolved_display_name },
       previousBlocker: row.resolved_blocker, previousBlockedAt: row.resolved_blocked_at, noCashReceived: row.cash_not_received },

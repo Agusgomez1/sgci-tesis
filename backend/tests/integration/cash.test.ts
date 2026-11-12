@@ -54,7 +54,7 @@ test('efectivo, evidencia durable y confirmación comercial con PostgreSQL y HTT
     await stock.confirm(login.principal, review.id, { confirmed: true });
     await owner.query('SELECT sgci.prepare_sale($1,$2,NULL,$3)', [login.principal.userId, s, JSON.stringify([{ productId: p, quantity: 2 }])]);
     const before = (await owner.query('SELECT * FROM sgci.sale_lines')).rows;
-    assert.deepEqual(await applyMigrations(owner), ['0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.deepEqual((await owner.query('SELECT * FROM sgci.sale_lines')).rows, before);
     assert.equal((await oldAuth.authenticate(token, 'WEB')).userId, login.principal.userId);
@@ -66,7 +66,7 @@ test('efectivo, evidencia durable y confirmación comercial con PostgreSQL y HTT
     assert.deepEqual(pending, { state: 'PENDIENTE', confirmed_at: null, fiscal_obligation: null, fixed_at: null });
   });
   await owner.query(`GRANT USAGE ON SCHEMA sgci TO "${appUser}"`);
-  await owner.query(`GRANT SELECT ON sgci.users,sgci.schema_migrations,sgci.products,sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments,sgci.stock_movements,sgci.stock_adjustments TO "${appUser}"`);
+  await owner.query(`GRANT SELECT ON sgci.users,sgci.schema_migrations,sgci.products,sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments,sgci.refunds,sgci.stock_movements,sgci.stock_adjustments TO "${appUser}"`);
   await owner.query(`GRANT UPDATE(id) ON sgci.users TO "${appUser}"`);
   await owner.query(`GRANT SELECT,INSERT,UPDATE ON sgci.sessions,sgci.login_limits TO "${appUser}"`);
   await owner.query(`GRANT EXECUTE ON FUNCTION sgci.prepare_sale(uuid,uuid,uuid,jsonb),sgci.fix_sale_for_collection(uuid,uuid,uuid),

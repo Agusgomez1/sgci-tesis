@@ -61,7 +61,7 @@ test('ajustes e historia por HTTP con PostgreSQL y privilegios mínimos', { time
     const auth = new AuthService(owner, readAuthConfig({ NODE_ENV: 'test', AUTH_WEB_ORIGIN: origin }));
     existingToken = (await auth.login('admin.stock', password, '192.0.2.1', 'WEB')).token;
     await assert.rejects(verifyMigrations(owner), /pendientes/);
-    assert.deepEqual(await applyMigrations(owner), ['0005_stock_adjustments.sql', '0006_sale_preparation.sql', '0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0005_stock_adjustments.sql', '0006_sale_preparation.sql', '0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql']);
     assert.deepEqual(await applyMigrations(owner), []);
     await verifyMigrations(owner);
     assert.equal((await auth.authenticate(existingToken, 'WEB')).username, 'admin.stock');

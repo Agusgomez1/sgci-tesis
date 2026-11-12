@@ -35,7 +35,7 @@ test('consulta histórica de ventas por HTTP y PostgreSQL reales', { timeout: 18
   for (const name of ['caja.query', 'otra.query', 'historia.query']) await owner.query(
     'INSERT INTO sgci.users(id,username,display_name,password_hash) VALUES($1,$2,$2,$3)', [randomUUID(), name, hash]);
   await owner.query(`GRANT USAGE ON SCHEMA sgci TO "${appUser}"`);
-  await owner.query(`GRANT SELECT ON sgci.users,sgci.products,sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments TO "${appUser}"`);
+  await owner.query(`GRANT SELECT ON sgci.users,sgci.products,sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments,sgci.refunds TO "${appUser}"`);
   await owner.query(`GRANT UPDATE(id) ON sgci.users TO "${appUser}"`);
   await owner.query(`GRANT SELECT,INSERT,UPDATE ON sgci.sessions,sgci.login_limits TO "${appUser}"`);
   const writeFunctions = `sgci.prepare_sale(uuid,uuid,uuid,jsonb),sgci.fix_sale_for_collection(uuid,uuid,uuid),
