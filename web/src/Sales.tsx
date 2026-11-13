@@ -1,3 +1,4 @@
+import { RefundFacts, RefundForm } from './SaleRefund.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { displayPrice, listProducts } from './api/products.ts';
 import type { ProductResult } from './api/products.ts';
@@ -59,7 +60,7 @@ function SalesList({ store }: { store: SessionStore }) {
       {!page.sales.length ? <p>No hay ventas en esta página para el período y estado consultados.</p> : <div className="table-scroll"><table className="product-table">
         <thead><tr><th>Registro (Buenos Aires)</th><th>Responsable</th><th>Estado</th><th>Total</th><th>Pago</th><th>Detalle</th></tr></thead>
         <tbody>{page.sales.map(s => <tr key={s.id}><td>{displayStockTime(s.createdAt)}</td><td>{s.responsible.displayName}</td><td>{s.state}</td><td>{displayPrice(s.total)}</td>
-          <td>{s.payment ? `Efectivo · ${s.payment.state}` : 'Sin cobro iniciado'}{s.consolidation.requiresAdministrator && <p>Requiere Administrador</p>}</td><td><a href={saleLink(s.id)}>Ver venta <span className="sale-reference">{s.id}</span></a></td></tr>)}</tbody>
+          <td>{s.payment ? `Efectivo · ${s.payment.state}` : 'Sin cobro iniciado'}{s.consolidation.requiresAdministrator && <p>Requiere Administrador</p>}{s.refund && <p>Devolución total registrada</p>}</td><td><a href={saleLink(s.id)}>Ver venta <span className="sale-reference">{s.id}</span></a></td></tr>)}</tbody>
       </table></div>}
       <div className="product-toolbar"><button className="secondary" disabled={loading || !query.after} onClick={() => setQuery({ ...query, after: null })}>Primera página</button><span>Hasta 100 ventas por página</span>
         <button className="secondary" disabled={loading || !page.next} onClick={() => setQuery({ ...query, after: page.next })}>Siguiente página</button></div></>}
@@ -111,7 +112,9 @@ function SaleFacts({ sale: s }: { sale: SaleSummary }) {
       {' '}Impedimento registrado el {displayStockTime(s.consolidation.blockedAt!)} (Buenos Aires).</p>}
     {s.state === 'CONFIRMADA' && <p className="session-message" role="status">Venta confirmada. El cobro y los movimientos de stock están registrados. La facturación sigue pendiente.</p>}
     {s.state === 'CANCELADA' && <p className="session-message" role="status">Venta cancelada. Se conserva su historia; no se restituyó stock. Un nuevo intento requiere una venta nueva.</p>}
+    <RefundFacts sale={s} />
     {s.resolution && <section className="note"><h3>Resolución registrada</h3><p>{s.resolution.kind === 'CANCELACION' ? 'Cancelación' : 'Confirmación administrativa'} por {s.resolution.responsible.displayName} ({s.resolution.responsible.username}), el {displayStockTime(s.resolution.at)} (Buenos Aires).</p>
+      {s.resolution.refundId && <p>Cierre separado por devolución registrada. Se conserva el pago aprobado.</p>}
       {s.resolution.noCashReceived && <p>Declaración conservada: no se recibió dinero y no hay incertidumbre de cobro.</p>}
       {s.resolution.previousBlocker && <p>Impedimento anterior: {reasons[s.resolution.previousBlocker]} Registrado el {displayStockTime(s.resolution.previousBlockedAt!)} (Buenos Aires).</p>}</section>}
   </>;
@@ -124,7 +127,7 @@ function SaleDetail({ id, isNew, store, userId }: { id: string; isNew: boolean; 
   const [sale, setSale] = useState<Sale | null>(null); const [missing, setMissing] = useState(false); const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState(''); const [accepted, setAccepted] = useState(false); const [received, setReceived] = useState(false);
   const [editing, setEditing] = useState(false); const [uncertain, setUncertain] = useState(false);
-  const [resolutionForm, setResolutionForm] = useState<'cancel' | 'resolve' | null>(null); const [confirmed, setConfirmed] = useState(false);
+  const [resolutionForm, setResolutionForm] = useState<'cancel' | 'resolve' | 'refund' | 'cancel-refunded' | null>(null); const [confirmed, setConfirmed] = useState(false);
   const lock = useRef(false); const request = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
     if (lock.current) return;
@@ -158,7 +161,10 @@ function SaleDetail({ id, isNew, store, userId }: { id: string; isNew: boolean; 
       if (isNew) window.location.hash = saleLink(id);
     } else if (denied(result)) store.suspend();
     else if (!more && result.kind === 'http-error' && [400, 409, 413].includes(result.status)) {
-      if (action === 'cancel' || action === 'resolve') {
+      if (action === 'refund' && result.status === 400) {
+        setMessage('No se aceptaron los datos de devolución. Revisá fecha, motivo y referencia; los datos ingresados se conservan.'); return;
+      }
+      if (['cancel', 'resolve', 'refund', 'cancel-refunded'].includes(action)) {
         setUncertain(true); setResolutionForm(null);
         setMessage('La resolución no fue aceptada. La venta o sus condiciones pueden haber cambiado; consultá el resultado antes de continuar. No se fuerza stock ni se supone ausencia de cobro.'); return;
       }
@@ -170,7 +176,7 @@ function SaleDetail({ id, isNew, store, userId }: { id: string; isNew: boolean; 
   }
   const own = sale?.responsible.id === userId;
   const complete = !!sale && sale.items.length === sale.itemCount && sale.next === null;
-  const manageable = own && sale?.state === 'PENDIENTE' && !sale.consolidation.requiresAdministrator && !uncertain && !resolutionForm;
+  const manageable = own && sale?.state === 'PENDIENTE' && !sale.consolidation.requiresAdministrator && !sale.refund && !uncertain && !resolutionForm;
   return <>
     <section className="product-panel"><h2>{missing ? 'Nueva venta' : 'Detalle de venta'}</h2><p className="sale-reference">Referencia: {id}</p>
       <Status busy={busy} message={message} />
@@ -178,7 +184,7 @@ function SaleDetail({ id, isNew, store, userId }: { id: string; isNew: boolean; 
       {uncertain && <p>Los valores visibles corresponden a la última lectura; no acreditan el estado actual.</p>}
       {sale && <><SaleFacts sale={sale} /><Lines items={sale.items} /><p>{sale.items.length} de {sale.itemCount} renglones consultados.</p>
         {sale.next && <button className="secondary" disabled={busy || uncertain} onClick={() => void act('', undefined, true)}>Más renglones</button>}
-        {!own && <p>{sale.actions.cancel || sale.actions.confirm ? 'Venta de otro responsable. La resolución administrativa conserva su originador.' : 'Venta de otro responsable: solo consulta.'}</p>}
+        {!own && <p>{sale.actions.cancel || sale.actions.confirm || sale.actions.recordRefund || sale.actions.cancelRefunded ? 'Venta de otro responsable. La resolución administrativa conserva su originador.' : 'Venta de otro responsable: solo consulta.'}</p>}
         {manageable && !sale.fixedAt && !editing && <div className="sale-collection">
           <p>Revisá todos los renglones y el total antes de aceptar. Al iniciar se validan nuevamente precios, productos y stock. No hay reserva de existencias.</p>
           <div className="product-toolbar"><button className="secondary" disabled={busy || !complete} onClick={() => setEditing(true)}>Editar productos y cantidades</button>
@@ -196,8 +202,13 @@ function SaleDetail({ id, isNew, store, userId }: { id: string; isNew: boolean; 
           {!resolutionForm && <div className="product-toolbar">
             {sale.actions.cancel && <button className="secondary" disabled={busy || !complete} onClick={() => { setResolutionForm('cancel'); setConfirmed(false); }}>Cancelar venta</button>}
             {sale.actions.confirm && <button className="secondary" disabled={busy || !complete} onClick={() => { setResolutionForm('resolve'); setConfirmed(false); }}>Resolver confirmación</button>}
+            {sale.actions.recordRefund && <button className="secondary" disabled={busy || !complete} onClick={() => setResolutionForm('refund')}>Registrar devolución</button>}
+            {sale.actions.cancelRefunded && <button className="secondary" disabled={busy || !complete} onClick={() => setResolutionForm('cancel-refunded')}>Cerrar pendiente devuelta</button>}
           </div>}
-          {resolutionForm && <fieldset disabled={busy}><legend>{resolutionForm === 'cancel' ? 'Confirmar cancelación' : 'Confirmación administrativa'}</legend>
+          {(resolutionForm === 'refund' || resolutionForm === 'cancel-refunded') && <RefundForm key={resolutionForm} sale={sale}
+            closing={resolutionForm === 'cancel-refunded'} busy={busy} complete={complete}
+            onSubmit={body => void act(resolutionForm, body)} onDismiss={() => setResolutionForm(null)} />}
+          {(resolutionForm === 'cancel' || resolutionForm === 'resolve') && <fieldset disabled={busy}><legend>{resolutionForm === 'cancel' ? 'Confirmar cancelación' : 'Confirmación administrativa'}</legend>
             <p>Venta {sale.id} · Responsable original: {sale.responsible.displayName} · Total: {displayPrice(sale.total)}.</p>
             <p>{resolutionForm === 'cancel' ? 'Se cerrará definitivamente sin restituir stock. Se conservarán venta y pago; otro intento necesitará una venta nueva. Si recibiste dinero o tenés dudas, desistí de cancelar.' : 'Se revalidarán productos y stock reales para confirmar una sola vez y descontar las cantidades históricas. No cambia el detalle pagado ni se cobra nuevamente. Si falta una condición, continuará pendiente.'}</p>
             <label className="sale-check"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />{resolutionForm === 'cancel' ? 'Declaro que no se recibió dinero ni existe incertidumbre y confirmo el cierre de esta venta.' : 'Confirmo la resolución administrativa de esta venta con el detalle pagado.'}</label>

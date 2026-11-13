@@ -121,7 +121,8 @@ test('consulta histórica de ventas por HTTP y PostgreSQL reales', { timeout: 18
       const page = await list(period, reader); assert.equal(page.sales.length, 4); assert.equal(page.next, null);
       for (const expected of [pending, collecting, confirmed, blocked]) {
         const actions = { cancel: reader.principal.channel === 'WEB' && expected.state === 'PENDIENTE' && expected.payment?.state !== 'APROBADO' && expected.responsible.id === reader.principal.userId,
-          confirm: reader.principal.channel === 'WEB' && reader.principal.role === 'ADMINISTRADOR' && expected.state === 'PENDIENTE' && expected.payment?.state === 'APROBADO' };
+          confirm: reader.principal.channel === 'WEB' && reader.principal.role === 'ADMINISTRADOR' && expected.state === 'PENDIENTE' && expected.payment?.state === 'APROBADO',
+          recordRefund: reader.principal.channel === 'WEB' && reader.principal.role === 'ADMINISTRADOR' && expected.payment?.state === 'APROBADO', cancelRefunded: false };
         const visible = { ...expected, actions };
         assert.deepEqual(await get(expected, reader), visible);
         const summary = page.sales.find(s => s.id === expected.id)!;
@@ -138,7 +139,8 @@ test('consulta histórica de ventas por HTTP y PostgreSQL reales', { timeout: 18
     await owner.query("UPDATE sgci.products SET code='POSTERIOR',name='Nuevo nombre',description='Nueva',price=9.99,active=false WHERE id=$1", [p]);
     await owner.query("UPDATE sgci.users SET username='historico.baja',display_name='Modificado',active=false WHERE id=$1", [historical.principal.userId]);
     for (const reader of readers) {
-      assert.deepEqual(await get(sale, reader), sale);
+      assert.deepEqual(await get(sale, reader), { ...sale, actions: { ...sale.actions,
+        recordRefund: reader.principal.channel === 'WEB' && reader.principal.role === 'ADMINISTRADOR' } });
       assert.equal((await list(period, reader)).sales.find(s => s.id === sale.id)!.responsible.username, 'historia.query');
     }
     await error(await call(`/sales/${sale.id}`, undefined, historical), 'UNAUTHENTICATED', 401);

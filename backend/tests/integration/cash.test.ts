@@ -54,7 +54,7 @@ test('efectivo, evidencia durable y confirmación comercial con PostgreSQL y HTT
     await stock.confirm(login.principal, review.id, { confirmed: true });
     await owner.query('SELECT sgci.prepare_sale($1,$2,NULL,$3)', [login.principal.userId, s, JSON.stringify([{ productId: p, quantity: 2 }])]);
     const before = (await owner.query('SELECT * FROM sgci.sale_lines')).rows;
-    assert.deepEqual(await applyMigrations(owner), ['0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql', '0011_refunded_sale_closure.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.deepEqual((await owner.query('SELECT * FROM sgci.sale_lines')).rows, before);
     assert.equal((await oldAuth.authenticate(token, 'WEB')).userId, login.principal.userId);

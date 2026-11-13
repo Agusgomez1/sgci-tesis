@@ -48,5 +48,8 @@ export function createSaleRoutes(auth: AuthService): Router {
   router.post('/sales/:id/refund', async (req, res) => {
     res.json({ sale: await refunds.record(res.locals.principal as Principal, req.params.id, req.body) });
   });
+  router.post('/sales/:id/cancel-refunded', async (req, res) => {
+    res.json({ sale: await resolution.cancelRefunded(res.locals.principal as Principal, req.params.id, req.body) });
+  });
   return router;
 }

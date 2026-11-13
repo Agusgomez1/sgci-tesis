@@ -12,8 +12,8 @@ const query: SaleQuery = { kind: 'list', filter, after: null };
 const detail: SaleQuery = { kind: 'detail', id: id(2), after: null, revisionId: null };
 const summary = () => ({ id: id(2), responsible: identity, state: 'PENDIENTE', currency: 'ARS', total: '0.30', createdAt: at,
   reviewedAt: at, revisionId: id(3), fixedAt: null, confirmedAt: null, fiscalObligation: null, invoice: null,
-  consolidation: { requiresAdministrator: false, reason: null, blockedAt: null }, payment: null, resolution: null,
-  actions: { cancel: false, confirm: false } });
+  consolidation: { requiresAdministrator: false, reason: null, blockedAt: null }, payment: null, refund: null, resolution: null,
+  actions: { cancel: false, confirm: false, recordRefund: false, cancelRefunded: false } });
 const line = () => ({ productId: id(4), code: 'ORIGINAL', name: 'Producto original', description: 'Histórica', quantity: 3, unitPrice: '0.10', subtotal: '0.30' });
 const sale = () => ({ ...summary(), items: [line()], itemCount: 1, next: null });
 const paid = () => ({ ...summary(), fixedAt: at, payment: { id: id(5), method: 'EFECTIVO', state: 'APROBADO', amount: '0.30', currency: 'ARS',
@@ -46,9 +46,9 @@ test('pago aprobado pendiente, confirmación fiscal pendiente y cancelación se 
   const blocked = { ...paid(), consolidation: { requiresAdministrator: true, reason: 'INSUFFICIENT_STOCK', blockedAt: at } };
   const confirmed = { ...paid(), state: 'CONFIRMADA', confirmedAt: at, fiscalObligation: 'PENDIENTE' };
   const cancelled = { ...summary(), state: 'CANCELADA', resolution: { kind: 'CANCELACION', at, responsible: identity,
-    previousBlocker: null, previousBlockedAt: null, noCashReceived: true } };
+    previousBlocker: null, previousBlockedAt: null, refundId: null, noCashReceived: true } };
   const resolved = { ...confirmed, resolution: { kind: 'CONFIRMACION', at, responsible: { ...identity, id: id(6), username: 'admin' },
-    previousBlocker: 'PRODUCT_INACTIVE', previousBlockedAt: at, noCashReceived: false } };
+    previousBlocker: 'PRODUCT_INACTIVE', previousBlockedAt: at, refundId: null, noCashReceived: false } };
   for (const value of [summary(), paid(), blocked, confirmed, cancelled, resolved]) assert.ok(parseSaleSummary(value));
   for (const value of [{ ...summary(), confirmedAt: at }, { ...summary(), fiscalObligation: 'PENDIENTE' },
     { ...confirmed, payment: null }, { ...confirmed, fiscalObligation: null }, { ...cancelled, confirmedAt: at },
@@ -140,4 +140,20 @@ test('revisión reemplazada exige leer de nuevo sin cursor ni revisión anterior
   const error = store.getSnapshot(); assert.equal(error.kind, 'error');
   if (error.kind === 'error') assert.match(error.message, /primera página/);
   await store.refresh(); assert.deepEqual(queries[1], detail); store.dispose();
+});
+
+test('cierre por devolución se puede consultar con pago aprobado sin habilitar escritura ni inventar ausencia de cobro', () => {
+  const value = paid(); const refund = { id: id(8), paymentId: value.payment.id, method: 'EFECTIVO', amount: value.total,
+    currency: 'ARS', refundedOn: '2026-11-11', reason: 'Devuelto', registeredAt: at, returned: true, responsible: identity,
+    receiptReference: null, missingReceiptReason: null };
+  const closed = { ...value, state: 'CANCELADA', refund, resolution: { kind: 'CANCELACION', at, responsible: identity,
+    previousBlocker: 'INSUFFICIENT_STOCK', previousBlockedAt: at, noCashReceived: false, refundId: refund.id } };
+  assert.ok(parseSaleSummary(closed));
+  assert.equal(parseSales({ sales: [closed], next: null }, query).kind, 'page');
+  assert.equal(parseSales({ sale: { ...closed, items: [line()], itemCount: 1, next: null } }, detail).kind, 'sale');
+  for (const bad of [{ ...closed, refund: null }, { ...closed, refund: { ...refund, amount: '0.31' } },
+    { ...closed, resolution: { ...closed.resolution, refundId: null } }, { ...closed, resolution: { ...closed.resolution, noCashReceived: true } },
+    { ...closed, actions: { ...closed.actions, cancelRefunded: true } }, { ...closed, actions: { ...closed.actions, recordRefund: true } }]) {
+    assert.equal(parseSaleSummary(bad), null);
+  }
 });

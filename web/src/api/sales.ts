@@ -13,9 +13,12 @@ export interface SaleSummary {
   fiscalObligation: 'PENDIENTE' | null; invoice: null;
   consolidation: { requiresAdministrator: boolean; reason: 'PRODUCT_INACTIVE' | 'INSUFFICIENT_STOCK' | 'CONSOLIDATION_FAILED' | null; blockedAt: string | null };
   payment: { id: string; method: 'EFECTIVO'; state: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'CANCELADO'; amount: string; currency: 'ARS'; createdAt: string; receivedAt: string | null; responsible: Identity } | null;
-  actions: { cancel: boolean; confirm: boolean };
+  actions: { cancel: boolean; confirm: boolean; recordRefund: boolean; cancelRefunded: boolean };
+  refund: { id: string; paymentId: string; method: 'EFECTIVO'; amount: string; currency: 'ARS';
+    refundedOn: string; reason: string; registeredAt: string; returned: true; responsible: Identity;
+    receiptReference: string | null; missingReceiptReason: null } | null;
   resolution: { kind: 'CANCELACION' | 'CONFIRMACION'; at: string; responsible: Identity;
-    previousBlocker: SaleSummary['consolidation']['reason']; previousBlockedAt: string | null; noCashReceived: boolean } | null;
+    previousBlocker: SaleSummary['consolidation']['reason']; previousBlockedAt: string | null; noCashReceived: boolean; refundId: string | null } | null;
 }
 export interface Sale extends SaleSummary { items: SaleLine[]; itemCount: number; next: string | null }
 export interface SalePage { sales: SaleSummary[]; next: string | null }
@@ -26,6 +29,8 @@ const money = (v: unknown): v is string => typeof v === 'string' && /^(0|[1-9]\d
 const instant = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(v) && Number.isFinite(Date.parse(v));
 const identity = (v: Identity | undefined | null) => v && uuid(v.id) && text(v.username) && text(v.displayName);
 const cents = (v: string) => BigInt(v.replace('.', ''));
+const validRefundDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+  !v.startsWith('0000-') && Number.isFinite(Date.parse(v + 'T00:00:00.000Z')) && new Date(v + 'T00:00:00.000Z').toISOString().slice(0, 10) === v;
 export function parseSaleSummary(value: unknown): SaleSummary | null {
   if (!value || typeof value !== 'object') return null;
   const s = value as Partial<SaleSummary>;
@@ -42,17 +47,27 @@ export function parseSaleSummary(value: unknown): SaleSummary | null {
       p.currency !== 'ARS' || p.amount !== s.total || !instant(p.createdAt) || !identity(p.responsible) ||
       p.responsible.id !== s.responsible!.id || (p.state === 'APROBADO' ? !instant(p.receivedAt) : p.receivedAt !== null))) return null;
   if ((p === null) !== (s.fixedAt === null) || (c.requiresAdministrator && (s.state !== 'PENDIENTE' || p?.state !== 'APROBADO'))) return null;
+  const refund = s.refund;
+  if (refund !== null && (!refund || !uuid(refund.id) || refund.paymentId !== p?.id || p?.state !== 'APROBADO' ||
+      refund.method !== p.method || refund.amount !== p.amount || refund.currency !== 'ARS' || refund.returned !== true ||
+      !identity(refund.responsible) || !instant(refund.registeredAt) || !text(refund.reason) ||
+      !validRefundDay(refund.refundedOn) || !(refund.receiptReference === null || text(refund.receiptReference)) ||
+      refund.missingReceiptReason !== null)) return null;
+  if (s.state === 'PENDIENTE' && (s.confirmedAt !== null || s.fiscalObligation !== null)) return null;
   if (s.state === 'CONFIRMADA' && (!instant(s.confirmedAt) || s.fiscalObligation !== 'PENDIENTE' || p?.state !== 'APROBADO')) return null;
   const a = s.actions; const r = s.resolution;
   if (!a || typeof a.cancel !== 'boolean' || typeof a.confirm !== 'boolean' ||
       ((a.cancel || a.confirm) && s.state !== 'PENDIENTE') || (a.cancel && (p?.state === 'APROBADO' || c.requiresAdministrator)) ||
-      (a.confirm && p?.state !== 'APROBADO')) return null;
+      (a.confirm && (p?.state !== 'APROBADO' || refund !== null)) ||
+      typeof a.recordRefund !== 'boolean' || typeof a.cancelRefunded !== 'boolean' ||
+      (a.recordRefund && (!['PENDIENTE', 'CONFIRMADA'].includes(s.state!) || p?.state !== 'APROBADO' || refund !== null)) ||
+      (a.cancelRefunded && (s.state !== 'PENDIENTE' || p?.state !== 'APROBADO' || !refund))) return null;
   if (r !== null && (!r || !['CANCELACION', 'CONFIRMACION'].includes(r.kind) || !instant(r.at) || !identity(r.responsible) ||
       typeof r.noCashReceived !== 'boolean' || (r.previousBlocker === null ? r.previousBlockedAt !== null :
         !['PRODUCT_INACTIVE', 'INSUFFICIENT_STOCK', 'CONSOLIDATION_FAILED'].includes(r.previousBlocker) || !instant(r.previousBlockedAt)) ||
-      (r.kind === 'CANCELACION' ? s.state !== 'CANCELADA' || !r.noCashReceived : s.state !== 'CONFIRMADA' || r.noCashReceived))) return null;
+      (r.kind === 'CANCELACION' ? s.state !== 'CANCELADA' || (r.noCashReceived ? r.refundId !== null : !uuid(r.refundId) || r.refundId !== refund?.id) : s.state !== 'CONFIRMADA' || r.noCashReceived || r.refundId !== null))) return null;
   if (s.state === 'CANCELADA' && (r?.kind !== 'CANCELACION' || s.confirmedAt !== null || s.fiscalObligation !== null ||
-      (p !== null && !['RECHAZADO', 'CANCELADO'].includes(p.state)))) return null;
+      (r?.refundId ? p?.state !== 'APROBADO' : p !== null && !['RECHAZADO', 'CANCELADO'].includes(p.state)))) return null;
   return s as SaleSummary;
 }
 export function parseSale(value: unknown): Sale | null {

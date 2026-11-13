@@ -61,14 +61,14 @@ test('devoluciones externas, integridad e intercalaciones reales en PostgreSQL',
   const snapshot = async (refunds = false) => {
     const rows: Record<string, unknown> = {};
     for (const table of ['sales','payments','sale_revisions','sale_lines','products','stock_movements', ...(refunds ? ['refunds'] : [])]) {
-      rows[table] = (await owner.query(`SELECT to_jsonb(t) data FROM sgci.${table} t ORDER BY to_jsonb(t)::text`)).rows;
+      rows[table] = (await owner.query(`SELECT to_jsonb(t) - 'resolution_refund_id' data FROM sgci.${table} t ORDER BY to_jsonb(t)::text`)).rows;
     }
     return rows;
   };
   await t.test('actualiza desde 0009 con ventas/pagos/historia existentes sin fabricar regularizaciones', async () => {
     for (const state of ['prepared','started','confirmed','blocked','cancelled']) await setup(state);
     const before = await snapshot();
-    assert.deepEqual(await applyMigrations(owner), ['0010_external_refunds.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0010_external_refunds.sql', '0011_refunded_sale_closure.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.deepEqual(await snapshot(), before);
     assert.equal((await owner.query('SELECT count(*) FROM sgci.refunds')).rows[0].count, '0');
@@ -78,7 +78,7 @@ test('devoluciones externas, integridad e intercalaciones reales en PostgreSQL',
   await owner.query(`GRANT UPDATE(id) ON sgci.users TO "${appUser}"`);
   await owner.query(`GRANT SELECT,INSERT,UPDATE ON sgci.sessions,sgci.login_limits TO "${appUser}"`);
   await owner.query(`GRANT EXECUTE ON FUNCTION sgci.record_refund(uuid,uuid,uuid,numeric,date,text,boolean,text,text),
-    sgci.resolve_cash_sale(uuid,uuid,uuid),sgci.receive_cash_payment(uuid,uuid,uuid,boolean),sgci.consolidate_cash_sale(uuid,uuid),
+    sgci.cancel_refunded_sale(uuid,uuid,uuid,uuid,uuid,boolean),sgci.resolve_cash_sale(uuid,uuid,uuid),sgci.receive_cash_payment(uuid,uuid,uuid,boolean),sgci.consolidate_cash_sale(uuid,uuid),
     sgci.record_cash_consolidation_failure(uuid,uuid,uuid),sgci.cancel_sale(uuid,uuid,uuid,uuid,boolean) TO "${appUser}"`);
   const auth = new AuthService(pool, readAuthConfig({ NODE_ENV: 'test', AUTH_WEB_ORIGIN: origin }));
   const admin = await auth.login('admin.refund', password, '192.0.2.1', 'WEB');
@@ -276,4 +276,90 @@ test('devoluciones externas, integridad e intercalaciones reales en PostgreSQL',
     } finally { await owner.query(`GRANT EXECUTE ON FUNCTION sgci.record_refund(uuid,uuid,uuid,numeric,date,text,boolean,text,text) TO "${appUser}"`); }
     assert.deepEqual(await snapshot(true), before); assert.equal(diagnostics.length, 1);
   });
+  const closeBody = (sale: Sale) => ({ revisionId: sale.revisionId, paymentId: sale.payment!.id, refundId: sale.refund!.id, confirmed: true });
+  const closeSql = 'SELECT sgci.cancel_refunded_sale($1,$2,$3,$4,$5,true)';
+  const closeArgs = (sale: Sale) => [adminId,sale.id,sale.revisionId,sale.payment!.id,sale.refund!.id];
+  const refunded = async (state = 'blocked', actor: string = cashierId) => {
+    const sale = await setup(state, actor); return result(await call(`/sales/${sale.id}/refund`, body(sale)));
+  };
+  await t.test('cierre separado de pendiente devuelta conserva pago, devolución, detalle, impedimento y stock', async () => {
+    const before = await refunded(); assert.equal(before.state, 'PENDIENTE'); assert.equal(before.resolution, null);
+    assert.equal(before.actions.recordRefund, false); assert.equal(before.actions.cancelRefunded, true);
+    const history = await snapshot(true);
+    const closed = await result(await call(`/sales/${before.id}/cancel-refunded`, closeBody(before)));
+    assert.equal(closed.state, 'CANCELADA'); assert.equal(closed.confirmedAt, null); assert.equal(closed.fiscalObligation, null);
+    assert.deepEqual(closed.payment, before.payment); assert.deepEqual(closed.refund, before.refund);
+    assert.deepEqual(closed.items, before.items); assert.deepEqual(closed.responsible, before.responsible);
+    assert.equal(closed.resolution!.refundId, before.refund!.id); assert.equal(closed.resolution!.noCashReceived, false);
+    assert.equal(closed.resolution!.responsible.id, adminId); assert.equal(closed.resolution!.previousBlocker, before.consolidation.reason);
+    assert.equal(closed.resolution!.previousBlockedAt, before.consolidation.blockedAt); assert.equal(closed.consolidation.requiresAdministrator, false);
+    const after = await snapshot(true); delete history.sales; delete after.sales; assert.deepEqual(after, history);
+    assert.equal(await movements(before.id), '0'); assert.equal(closed.actions.cancelRefunded, false);
+    assert.deepEqual(await get(before.id), closed);
+    for (const session of [cashier,mobileAdmin,mobileCashier]) {
+      const read = await result(await call(`/sales/${before.id}`, undefined, session));
+      assert.deepEqual(read.resolution, closed.resolution); assert.deepEqual(read.refund, closed.refund);
+      assert.equal(read.actions.cancelRefunded, false); assert.equal(read.actions.recordRefund, false);
+    }
+  });
+  await t.test('solo Administrador Web: Cajero, ambos Mobile y origen indebido no pueden cerrar', async () => {
+    const sale = await refunded(); const before = await snapshot(true);
+    for (const session of [cashier,mobileAdmin,mobileCashier]) await error(await call(`/sales/${sale.id}/cancel-refunded`, closeBody(sale), session), 403, 'FORBIDDEN');
+    for (const wrongOrigin of [null,'http://not-allowed.invalid']) await error(await call(`/sales/${sale.id}/cancel-refunded`, closeBody(sale), admin, wrongOrigin), 403, 'FORBIDDEN');
+    await assert.rejects(pool.query(closeSql, [cashierId,...closeArgs(sale).slice(1)]), { code: 'P2003' });
+    await assert.rejects(pool.query(closeSql, [randomUUID(),...closeArgs(sale).slice(1)]), { code: 'P2003' });
+    await assert.rejects(pool.query("UPDATE sgci.sales SET state='CANCELADA' WHERE id=$1", [sale.id]), { code: '42501' });
+    assert.deepEqual(await snapshot(true), before);
+  });
+  await t.test('declaración, referencias completas y estado vigente son obligatorios; confirmada nunca se cancela', async () => {
+    const sale = await refunded(); const before = await snapshot(true); const valid = closeBody(sale);
+    for (const input of [{ ...valid, confirmed: false }, { ...valid, confirmed: 'true' }, { ...valid, refundId: null },
+      { ...valid, noCashReceived: true }, { ...valid, amount: '1.00' }]) await error(await call(`/sales/${sale.id}/cancel-refunded`, input), 400, 'INVALID_INPUT');
+    for (const key of ['revisionId','paymentId','refundId']) await error(await call(`/sales/${sale.id}/cancel-refunded`, { ...valid, [key]: randomUUID() }), 409, 'SALE_CHANGED');
+    assert.deepEqual(await snapshot(true), before);
+    const confirmed = await refunded('confirmed'); const confirmedBefore = await snapshot(true);
+    await error(await call(`/sales/${confirmed.id}/cancel-refunded`, closeBody(confirmed)), 409, 'PAYMENT_CONFLICT');
+    assert.deepEqual(await snapshot(true), confirmedBefore); assert.equal((await get(confirmed.id)).state, 'CONFIRMADA');
+    for (const state of ['prepared','started','paid','cancelled']) {
+      const other = await setup(state); const initial = await get(other.id);
+      await error(await call(`/sales/${other.id}/cancel-refunded`, { revisionId: other.revision, paymentId: other.payment ?? randomUUID(), refundId: sale.refund!.id, confirmed: true }), 409, 'SALE_CHANGED');
+      assert.deepEqual(await get(other.id), initial);
+    }
+  });
+  await t.test('dos cierres concurrentes devuelven el mismo cierre; repetir recepción, cancelación ordinaria o confirmación no lo reescribe', async () => {
+    const sale = await refunded('paid', adminId);
+    const responses = await Promise.all([1,2].map(() => call(`/sales/${sale.id}/cancel-refunded`, closeBody(sale))));
+    const [first,second] = await Promise.all(responses.map(result)); assert.deepEqual(first, second);
+    const before = await snapshot(true);
+    await error(await call(`/sales/${sale.id}/cancel`, { revisionId: sale.revisionId, paymentId: sale.payment!.id, confirmed: true, noCashReceived: true }), 409, 'PAYMENT_CONFLICT');
+    await error(await call(`/sales/${sale.id}/resolve`, { paymentId: sale.payment!.id, confirmed: true }), 409, 'PAYMENT_CONFLICT');
+    assert.deepEqual(await result(await call(`/sales/${sale.id}/cash-payment/receive`, { paymentId: sale.payment!.id, received: true })), first);
+    assert.deepEqual(await snapshot(true), before); assert.deepEqual(await get(sale.id), first);
+  });
+  await t.test('fallo durante cierre revierte solo el intento y conserva devolución previa para consultar y reintentar', async () => {
+    const sale = await refunded(); const before = await snapshot(true);
+    await owner.query("CREATE FUNCTION sgci.fail_closure_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.resolution_refund_id IS NOT NULL THEN RAISE EXCEPTION 'Fallo inducido'; END IF; RETURN NEW; END $$");
+    await owner.query('CREATE TRIGGER fail_closure_test AFTER UPDATE ON sgci.sales FOR EACH ROW EXECUTE FUNCTION sgci.fail_closure_test()');
+    try {
+      assert.equal((await call(`/sales/${sale.id}/cancel-refunded`, closeBody(sale))).status, 500);
+      assert.deepEqual(await snapshot(true), before); assert.deepEqual(await get(sale.id), sale);
+    } finally { await owner.query('DROP TRIGGER fail_closure_test ON sgci.sales'); await owner.query('DROP FUNCTION sgci.fail_closure_test()'); }
+    const closed = await result(await call(`/sales/${sale.id}/cancel-refunded`, closeBody(sale)));
+    assert.equal(closed.state, 'CANCELADA'); assert.deepEqual(closed.refund, sale.refund); assert.equal(await movements(sale.id), '0');
+  });
+  await t.test('cierre espera devolución sin confirmar y otro cierre espera el mismo bloqueo sin doble efecto', async () => {
+    const original = await setup('paid'); const a = await pool.connect(); const b = await pool.connect();
+    try {
+      const blocked = await waitBlocked(b); await a.query('BEGIN'); await a.query(recordSql, args(original));
+      const refundId = (await a.query('SELECT id FROM sgci.refunds WHERE sale_id=$1', [original.id])).rows[0].id;
+      const values = [adminId,original.id,original.revision,original.payment,refundId];
+      const pending = b.query(closeSql, values); await blocked();
+      assert.equal((await get(original.id)).refund, null); await a.query('COMMIT'); await pending;
+      const closed = await get(original.id); assert.equal(closed.state, 'CANCELADA');
+      await a.query('BEGIN'); await a.query(closeSql, values);
+      const repeated = b.query(closeSql, values); await blocked(); await a.query('COMMIT'); await repeated;
+      assert.deepEqual(await get(original.id), closed); assert.equal(await movements(original.id), '0');
+    } finally { await a.query('ROLLBACK'); a.release(); b.release(); }
+  });
+
 });

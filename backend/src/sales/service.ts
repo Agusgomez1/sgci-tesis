@@ -22,7 +22,7 @@ interface Sale {
   owner_active: boolean; owner_role: string;
   resolution_kind: 'CANCELACION' | 'CONFIRMACION' | null; resolved_by: string | null; resolved_username: string | null;
   resolved_display_name: string | null; resolved_at: Date | null; resolved_blocker: Sale['consolidation_blocker'];
-  resolved_blocked_at: Date | null; cash_not_received: boolean | null;
+  resolved_blocked_at: Date | null; cash_not_received: boolean | null; resolution_refund_id: string | null;
   refund_id: string | null; refund_payment_id: string; refund_method: string; refund_amount: string;
   refunded_on: string; refund_reason: string; refund_responsible_id: string; refund_username: string;
   refund_display_name: string; refund_registered_at: Date; refund_returned: boolean;
@@ -80,7 +80,9 @@ function presentSummary(row: Omit<Sale, 'item_count' | 'lines'>, principal: Prin
     consolidation: { requiresAdministrator: row.consolidation_blocker !== null, reason: row.consolidation_blocker, blockedAt: row.blocked_at },
     actions: { cancel: web && row.state === 'PENDIENTE' && row.consolidation_blocker === null && row.payment_state !== 'APROBADO' &&
       (row.responsible_id === principal.userId || (admin && !row.owner_active && row.owner_role === 'CAJERO')),
-    confirm: web && admin && row.state === 'PENDIENTE' && row.payment_state === 'APROBADO' && row.refund_id === null },
+    confirm: web && admin && row.state === 'PENDIENTE' && row.payment_state === 'APROBADO' && row.refund_id === null,
+    recordRefund: web && admin && ['PENDIENTE', 'CONFIRMADA'].includes(row.state) && row.payment_state === 'APROBADO' && row.refund_id === null,
+    cancelRefunded: web && admin && row.state === 'PENDIENTE' && row.payment_state === 'APROBADO' && row.refund_id !== null },
     refund: row.refund_id === null ? null : { id: row.refund_id, paymentId: row.refund_payment_id,
       method: row.refund_method, amount: money(row.refund_amount), currency: row.currency, refundedOn: row.refunded_on,
       reason: row.refund_reason, registeredAt: row.refund_registered_at, returned: row.refund_returned,
@@ -88,7 +90,7 @@ function presentSummary(row: Omit<Sale, 'item_count' | 'lines'>, principal: Prin
       receiptReference: row.receipt_reference, missingReceiptReason: row.missing_receipt_reason },
     resolution: row.resolution_kind === null ? null : { kind: row.resolution_kind, at: row.resolved_at,
       responsible: { id: row.resolved_by, username: row.resolved_username, displayName: row.resolved_display_name },
-      previousBlocker: row.resolved_blocker, previousBlockedAt: row.resolved_blocked_at, noCashReceived: row.cash_not_received },
+      previousBlocker: row.resolved_blocker, previousBlockedAt: row.resolved_blocked_at, noCashReceived: row.cash_not_received, refundId: row.resolution_refund_id },
     payment: row.payment_id === null ? null : { id: row.payment_id, method: 'EFECTIVO' as const, state: row.payment_state,
       amount: money(row.payment_amount), currency: row.currency, createdAt: row.payment_created_at, receivedAt: row.received_at,
       responsible: { id: row.responsible_id, username: row.payment_username, displayName: row.payment_display_name } } };

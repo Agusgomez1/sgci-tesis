@@ -7,7 +7,7 @@ const responsible = { id, username: 'operador', displayName: 'Operador' };
 function prepared() {
   return { id, responsible, state: 'PENDIENTE', currency: 'ARS', total: '9007199254740993.17', createdAt: at, reviewedAt: at,
     revisionId: id, fixedAt: null, confirmedAt: null, fiscalObligation: null, invoice: null, payment: null,
-    consolidation: { requiresAdministrator: false, reason: null, blockedAt: null }, actions: { cancel: false, confirm: false }, resolution: null, itemCount: 1, next: null,
+    consolidation: { requiresAdministrator: false, reason: null, blockedAt: null }, actions: { cancel: false, confirm: false, recordRefund: false, cancelRefunded: false }, refund: null, resolution: null, itemCount: 1, next: null,
     items: [{ productId: id, code: 'P', name: 'Producto', description: '', quantity: 1, unitPrice: '9007199254740993.17', subtotal: '9007199254740993.17' }] };
 }
 test('detalle y lista conservan centavos fuera del entero seguro y distinguen obligación de comprobante', () => {
@@ -47,19 +47,34 @@ test('cantidades enteras positivas sin decimales, desbordes ni notación exponen
   assert.equal(quantityInput('2'), 2); assert.equal(quantityInput('2147483647'), 2147483647);
 });
 test('cancelación conserva declaración y resolutor y rechaza cobro aprobado o acciones sobre cierre', () => {
-  const s = prepared(); const r = { kind: 'CANCELACION', responsible, at, noCashReceived: true, previousBlocker: null, previousBlockedAt: null };
+  const s = prepared(); const r = { kind: 'CANCELACION', responsible, at, refundId: null, noCashReceived: true, previousBlocker: null, previousBlockedAt: null };
   const closed = { ...s, state: 'CANCELADA', resolution: r };
   assert.ok(parseSale(closed)); assert.equal(parseSale({ ...closed, resolution: null }), null);
   assert.equal(parseSale({ ...closed, actions: { cancel: true, confirm: false } }), null);
-  assert.equal(parseSale({ ...closed, resolution: { ...r, noCashReceived: false } }), null);
+  assert.equal(parseSale({ ...closed, resolution: { ...r, refundId: null, noCashReceived: false } }), null);
   const paid = { ...closed, fixedAt: at, payment: { id, method: 'EFECTIVO', state: 'CANCELADO', amount: s.total, currency: 'ARS', createdAt: at, receivedAt: null, responsible } };
   assert.ok(parseSale(paid)); assert.equal(parseSale({ ...paid, payment: { ...paid.payment, state: 'APROBADO', receivedAt: at } }), null);
 });
 test('resolución administrativa muestra impedimento histórico sin declarar ausencia de cobro', () => {
-  const s = prepared(); const resolution = { kind: 'CONFIRMACION', responsible, at, noCashReceived: false, previousBlocker: 'INSUFFICIENT_STOCK', previousBlockedAt: at };
+  const s = prepared(); const resolution = { kind: 'CONFIRMACION', responsible, at, refundId: null, noCashReceived: false, previousBlocker: 'INSUFFICIENT_STOCK', previousBlockedAt: at };
   const done = { ...s, state: 'CONFIRMADA', fixedAt: at, confirmedAt: at, fiscalObligation: 'PENDIENTE', resolution,
     payment: { id, method: 'EFECTIVO', state: 'APROBADO', amount: s.total, currency: 'ARS', createdAt: at, receivedAt: at, responsible } };
   assert.ok(parseSale(done)); assert.equal(parseSale({ ...done, resolution: { ...resolution, previousBlockedAt: null } }), null);
   assert.equal(parseSale({ ...s, actions: { cancel: false, confirm: true } }), null);
-  assert.equal(parseSale({ ...done, resolution: { ...resolution, noCashReceived: true } }), null);
+  assert.equal(parseSale({ ...done, resolution: { ...resolution, refundId: null, noCashReceived: true } }), null);
+});
+
+test('devolución exige pago coincidente, fecha real y declaración; cierre conserva aprobación con evidencia identificada', () => {
+  const s = prepared(); const payment = { id, method: 'EFECTIVO', state: 'APROBADO', amount: s.total, currency: 'ARS', createdAt: at, receivedAt: at, responsible };
+  const refund = { id, paymentId: id, method: 'EFECTIVO', amount: s.total, currency: 'ARS', refundedOn: '2024-02-29', reason: 'Total devuelto',
+    registeredAt: at, returned: true, responsible, receiptReference: null, missingReceiptReason: null };
+  const returned = { ...s, fixedAt: at, payment, refund, actions: { ...s.actions, cancelRefunded: true } };
+  assert.ok(parseSale(returned));
+  const closed = { ...returned, state: 'CANCELADA', actions: s.actions, resolution: { kind: 'CANCELACION', at, responsible,
+    previousBlocker: 'INSUFFICIENT_STOCK', previousBlockedAt: at, noCashReceived: false, refundId: id } };
+  assert.ok(parseSale(closed)); assert.equal(parseSalePage({ sales: [closed], next: null })?.sales[0]?.payment?.state, 'APROBADO');
+  for (const value of [{ ...returned, actions: { ...returned.actions, confirm: true } }, { ...returned, actions: { ...returned.actions, recordRefund: true } },
+    ...[{ amount: '1.00' }, { paymentId: 'otro' }, { returned: false }, { refundedOn: '2025-02-29' }, { responsible: null }].map(change => ({ ...returned, refund: { ...refund, ...change } })),
+    { ...closed, refund: null }, { ...closed, resolution: { ...closed.resolution, refundId: null } },
+    { ...closed, resolution: { ...closed.resolution, noCashReceived: true } }, { ...closed, actions: returned.actions }]) assert.equal(parseSale(value), null);
 });

@@ -41,7 +41,8 @@ try {
       sgci.start_cash_payment(uuid,uuid,uuid),sgci.receive_cash_payment(uuid,uuid,uuid,boolean),
       sgci.consolidate_cash_sale(uuid,uuid),sgci.record_cash_consolidation_failure(uuid,uuid,uuid),
       sgci.cancel_sale(uuid,uuid,uuid,uuid,boolean),sgci.resolve_cash_sale(uuid,uuid,uuid),
-      sgci.record_refund(uuid,uuid,uuid,numeric,date,text,boolean,text,text) TO "${appUser}"`);
+      sgci.record_refund(uuid,uuid,uuid,numeric,date,text,boolean,text,text),
+      sgci.cancel_refunded_sale(uuid,uuid,uuid,uuid,uuid,boolean) TO "${appUser}"`);
     process.stdout.write(JSON.stringify({ password }));
   } else if (action === 'products') {
     // Deterministic ordering lets the native suite traverse a full 100-row page.
