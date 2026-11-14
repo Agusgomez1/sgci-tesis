@@ -17,6 +17,7 @@
     "test:android": "python tests/android.py",
     "test:android:products": "python tests/products_android.py",
     "test:android:sales": "python tests/sales_android.py",
+    "test:android:administration": "python tests/administration_android.py",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit"
   },

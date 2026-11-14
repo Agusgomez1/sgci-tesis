@@ -121,6 +121,12 @@ def wait(label, timeout=45):
 
 
 def tap(label):
+    # Administrative navigation can move session controls below the 360x800 viewport.
+    if label in ('Cerrar sesión', 'Verificar sesión'):
+        for _ in range(8):
+            if find(label, exact=True, button=True) is not None:
+                break
+            adb('shell', 'input', 'swipe', '360', '1100', '360', '650', '600')
     element = wait(label)
     numbers = list(map(int, re.findall(r'\d+', element.get('bounds', ''))))
     assert len(numbers) == 4

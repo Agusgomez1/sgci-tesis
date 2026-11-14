@@ -8,6 +8,7 @@ import { createCredentialStorage } from './src/storage';
 import { SessionStore } from './src/session';
 import { ProductsScreen } from './src/ProductsScreen';
 import { SalesScreen } from './src/SalesScreen';
+import { AdministrationScreen } from './src/AdministrationScreen';
 
 function Button({ title, onPress, disabled = false, secondary = false }: {
   title: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
@@ -27,7 +28,7 @@ function SessionScreen() {
   const state = useSyncExternalStore(store?.subscribe ?? (() => () => {}), store?.getSnapshot ?? (() => null));
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [screen, setScreen] = useState<'account' | 'products' | 'sales'>('account');
+  const [screen, setScreen] = useState<'account' | 'products' | 'sales' | 'expenses' | 'summary' | 'low'>('account');
   useEffect(() => {
     if (!store) return;
     void store.verify();
@@ -42,10 +43,13 @@ function SessionScreen() {
   useEffect(() => { if (state?.kind === 'anonymous') setScreen('account'); }, [state?.kind]);
   const busy = state && ['checking', 'submitting', 'closing', 'hidden'].includes(state.kind);
   const login = () => { if (!store || busy) return; const submitted = password; setPassword(''); void store.login(username, submitted); };
-  if (store && state?.kind === 'authenticated' && screen === 'products') return <ProductsScreen key={state.user.userId} session={store} user={state.user}
+  if (store && state?.kind === 'authenticated' && (screen === 'products' || screen === 'low' && state.user.role === 'ADMINISTRADOR')) return <ProductsScreen key={state.user.userId} session={store} user={state.user} initialLow={screen === 'low'}
     base={readApiBase(process.env.EXPO_PUBLIC_API_URL, __DEV__)} onBack={() => setScreen('account')} />;
   if (store && state?.kind === 'authenticated' && screen === 'sales') return <SalesScreen key={state.user.userId} session={store} user={state.user}
     base={readApiBase(process.env.EXPO_PUBLIC_API_URL, __DEV__)} onBack={() => setScreen('account')} />;
+  if (store && state?.kind === 'authenticated' && state.user.role === 'ADMINISTRADOR' && (screen === 'expenses' || screen === 'summary')) return <AdministrationScreen
+    key={`${state.user.userId}-${screen}`} session={store} mode={screen} base={readApiBase(process.env.EXPO_PUBLIC_API_URL, __DEV__)}
+    onBack={() => setScreen('account')} onLowStock={() => setScreen('low')} />;
   return <SafeAreaView style={styles.safe}>
     <StatusBar style="dark" />
     <KeyboardAvoidingView style={styles.flex} behavior="height">
@@ -61,6 +65,10 @@ function SessionScreen() {
               <Text style={styles.copy}>Consultá productos, disponibilidad y ventas. Este canal permite consultar información, sin modificarla.</Text>
               <Button title="Consultar productos" onPress={() => setScreen('products')} />
               <Button title="Consultar ventas" onPress={() => setScreen('sales')} />
+              {state.user.role === 'ADMINISTRADOR' && <>
+                <Button title="Consultar gastos" onPress={() => setScreen('expenses')} />
+                <Button title="Consultar resumen" onPress={() => setScreen('summary')} />
+              </>}
               <Button title="Verificar sesión" secondary onPress={() => { void store.verify(); }} />
               <Button title="Cerrar sesión" onPress={() => { void store.logout(); }} />
             </View>

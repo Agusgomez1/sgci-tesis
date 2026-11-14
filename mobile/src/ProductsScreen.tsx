@@ -13,14 +13,14 @@ function Button({ title, onPress, disabled = false }: { title: string; onPress: 
     <Text style={styles.buttonText}>{title}</Text>
   </Pressable>;
 }
-export function ProductsScreen({ session, user, base, onBack }: { session: SessionStore; user: User; base: string; onBack: () => void }) {
+export function ProductsScreen({ session, user, base, onBack, initialLow = false }: { session: SessionStore; user: User; base: string; onBack: () => void; initialLow?: boolean }) {
   const [store] = useState(() => {
     const api = createProductsApi(base);
     return new ProductsStore(query => session.read(token => api(token, query, user.role)));
   });
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const list = useRef<FlatList<Product>>(null);
-  useEffect(() => { void store.load(); return store.dispose; }, [store]);
+  useEffect(() => { void store.load({ kind: initialLow && user.role === 'ADMINISTRADOR' ? 'low' : 'catalog', after: null }); return store.dispose; }, [store, initialLow, user.role]);
   useEffect(() => { list.current?.scrollToOffset({ offset: 0, animated: false }); }, [state.query]);
   const ready = state.kind === 'ready' ? state.data : null;
   const detail = ready?.kind === 'product' ? ready.product : null;
