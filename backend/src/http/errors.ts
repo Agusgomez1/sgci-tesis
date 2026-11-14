@@ -2,6 +2,7 @@ import type { ErrorRequestHandler } from 'express';
 
 const errors = {
   INVALID_INPUT: { status: 400, message: 'Los datos ingresados no son válidos.' },
+  EXPENSE_CONFLICT: { status: 409, message: 'La identidad del gasto ya está utilizada con otros datos. Consultá el registro conservado.' },
   USERNAME_TAKEN: { status: 409, message: 'El nombre de usuario ya está en uso.' },
   PRODUCT_CODE_TAKEN: { status: 409, message: 'El código de producto ya está en uso.' },
   STOCK_CHANGED: { status: 409, message: 'El stock cambió desde la revisión. Revisá nuevamente el conteo y la diferencia antes de confirmar.' },
