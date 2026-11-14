@@ -14,12 +14,14 @@ import { createStockRoutes } from './stock/http.ts';
 import { createSaleRoutes } from './sales/http.ts';
 import { createExpenseRoutes } from './expenses/http.ts';
 import { createSummaryRoutes } from './summary/http.ts';
+import { createListener, createWebRoutes, readListenerConfig } from './http/listener.ts';
 
 let pool: Pool | undefined;
 let databaseClosing: Promise<void> | undefined;
 const closeDatabase = () => databaseClosing ??= pool?.end() ?? Promise.resolve();
 try {
   const config = readConfig(process.env);
+  const listenerConfig = readListenerConfig(process.env);
   pool = createDatabasePool(readDatabaseConfig(process.env));
   await verifyMigrations(pool);
   const authConfig = readAuthConfig(process.env);
@@ -32,10 +34,10 @@ try {
   routes.use(createSaleRoutes(auth));
   routes.use(createExpenseRoutes(auth));
   routes.use(createSummaryRoutes(auth));
-  const app = createApp(routes);
+  const app = createApp(routes, undefined, await createWebRoutes(listenerConfig.webDirectory));
   app.set('trust proxy', authConfig.trustedProxy ?? false);
   app.set('env', config.environment);
-  const server = app.listen(config.port, config.host);
+  const server = (await createListener(app, listenerConfig)).listen(config.port, config.host);
   server.once('listening', () => {
     console.info('Servidor HTTP iniciado.');
   });

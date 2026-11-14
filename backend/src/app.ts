@@ -5,7 +5,7 @@ import { errorHandler, HttpError } from './http/errors.ts';
 import type { ErrorReporter } from './http/errors.ts';
 import { createRoutes } from './http/routes.ts';
 
-export function createApp(routes: Router = createRoutes(), reportError?: ErrorReporter) {
+export function createApp(routes: Router = createRoutes(), reportError?: ErrorReporter, webRoutes?: Router) {
   const app = express();
   app.disable('x-powered-by');
   app.disable('etag');
@@ -17,6 +17,9 @@ export function createApp(routes: Router = createRoutes(), reportError?: ErrorRe
   });
   app.use(express.json({ limit: '100kb', strict: true, inflate: false }));
   app.use('/api', routes);
+  // API misses remain JSON errors, even when a Web build is served on this origin.
+  app.use('/api', (_req, _res, next) => next(new HttpError('NOT_FOUND')));
+  if (webRoutes) app.use(webRoutes);
   app.use((_req, _res, next) => next(new HttpError('NOT_FOUND')));
   app.use(errorHandler(reportError));
   return app;
