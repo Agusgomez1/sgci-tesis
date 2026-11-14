@@ -61,7 +61,7 @@ test('gastos: HTTP, migración e integridad con PostgreSQL real', { timeout: 120
     .map(table => owner.query(`SELECT to_jsonb(t) value FROM sgci.${table} t ORDER BY to_jsonb(t)::text`).then(r => r.rows)));
   const before = await commercialSnapshot();
   await t.test('migra desde 0011 conservando historia comercial y sin fabricar gastos', async () => {
-    assert.deepEqual(await applyMigrations(owner), ['0012_expenses.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0012_expenses.sql', '0013_summary_queries.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.deepEqual(await commercialSnapshot(), before);
     assert.equal((await owner.query('SELECT count(*) FROM sgci.expenses')).rows[0].count, '0');

@@ -68,7 +68,7 @@ test('devoluciones externas, integridad e intercalaciones reales en PostgreSQL',
   await t.test('actualiza desde 0009 con ventas/pagos/historia existentes sin fabricar regularizaciones', async () => {
     for (const state of ['prepared','started','confirmed','blocked','cancelled']) await setup(state);
     const before = await snapshot();
-    assert.deepEqual(await applyMigrations(owner), ['0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.deepEqual(await snapshot(), before);
     assert.equal((await owner.query('SELECT count(*) FROM sgci.refunds')).rows[0].count, '0');

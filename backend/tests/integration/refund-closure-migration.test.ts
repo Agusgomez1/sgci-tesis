@@ -40,7 +40,7 @@ test('0011 conserva devoluciones, resoluciones ordinarias y ventas de 0010 sin c
     }
     return values;
   };
-  const before = await snapshot(); assert.deepEqual(await applyMigrations(pool), ['0011_refunded_sale_closure.sql', '0012_expenses.sql']);
+  const before = await snapshot(); assert.deepEqual(await applyMigrations(pool), ['0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql']);
   assert.deepEqual(await snapshot(), before); assert.deepEqual(await applyMigrations(pool), []); await verifyMigrations(pool);
   assert.equal((await pool.query('SELECT count(*) FROM sgci.sales WHERE resolution_refund_id IS NOT NULL')).rows[0].count, '0');
 });

@@ -43,11 +43,12 @@ test('persistencia y proceso contra PostgreSQL real', { timeout: 60000 }, async 
   const refundMigration = '0010_external_refunds.sql';
   const closureMigration = '0011_refunded_sale_closure.sql';
   const expenseMigration = '0012_expenses.sql';
+  const summaryMigration = '0013_summary_queries.sql';
   const original = await readFile(new URL('../../migrations/0001_ars_amount.sql', import.meta.url), 'utf8');
   await writeFile(join(fixture, first), original);
   await writeFile(join(fixture, second), 'CREATE TABLE sgci.partial (id integer); SELECT 1 / 0;');
   t.after(async () => {
-    for (const name of [first, second, authMigration, cashierMigration, productMigration, stockMigration, saleMigration, cashMigration, queryMigration, resolutionMigration, refundMigration, closureMigration, expenseMigration]) {
+    for (const name of [first, second, authMigration, cashierMigration, productMigration, stockMigration, saleMigration, cashMigration, queryMigration, resolutionMigration, refundMigration, closureMigration, expenseMigration, summaryMigration]) {
       try { await unlink(join(fixture, name)); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     }
@@ -59,7 +60,7 @@ test('persistencia y proceso contra PostgreSQL real', { timeout: 60000 }, async 
     await assert.rejects(applyMigrations(pool, directory), { code: '22012' });
     assert.equal((await pool.query("SELECT to_regnamespace('sgci') AS schema")).rows[0].schema, null);
     const applied = await Promise.all([applyMigrations(pool), applyMigrations(pool)]);
-    assert.deepEqual(applied.flat(), [first, authMigration, cashierMigration, productMigration, stockMigration, saleMigration, cashMigration, queryMigration, resolutionMigration, refundMigration, closureMigration, expenseMigration]);
+    assert.deepEqual(applied.flat(), [first, authMigration, cashierMigration, productMigration, stockMigration, saleMigration, cashMigration, queryMigration, resolutionMigration, refundMigration, closureMigration, expenseMigration, summaryMigration]);
     assert.deepEqual(await applyMigrations(pool), []);
     await verifyMigrations(pool);
     await writeFile(join(fixture, first), original.replace(/\r?\n/g, '\r\n'));
@@ -76,10 +77,11 @@ test('persistencia y proceso contra PostgreSQL real', { timeout: 60000 }, async 
     await writeFile(join(fixture, refundMigration), await readFile(new URL(`../../migrations/${refundMigration}`, import.meta.url)));
     await writeFile(join(fixture, closureMigration), await readFile(new URL(`../../migrations/${closureMigration}`, import.meta.url)));
     await writeFile(join(fixture, expenseMigration), await readFile(new URL(`../../migrations/${expenseMigration}`, import.meta.url)));
+    await writeFile(join(fixture, summaryMigration), await readFile(new URL(`../../migrations/${summaryMigration}`, import.meta.url)));
     assert.deepEqual(await applyMigrations(pool, directory), []);
     await writeFile(join(fixture, first), original + '\n-- changed after application');
     await assert.rejects(applyMigrations(pool, directory), /historial/);
-    assert.equal((await pool.query('SELECT count(*) FROM sgci.schema_migrations')).rows[0].count, '12');
+    assert.equal((await pool.query('SELECT count(*) FROM sgci.schema_migrations')).rows[0].count, '13');
   });
 
   await t.test('ARS, DATE e instantes conservan precisión; PostgreSQL rechaza fracciones de centavo y no finitos', async () => {
@@ -185,5 +187,6 @@ test('persistencia y proceso contra PostgreSQL real', { timeout: 60000 }, async 
     assert.deepEqual(await response.json(), { status: 'ok' });
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/products`)).status, 401);
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/stock/products/invalid/movements`)).status, 401);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/summary?from=2024-01-01&through=2024-01-01`)).status, 401);
   });
 });
