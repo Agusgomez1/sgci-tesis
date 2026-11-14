@@ -5,6 +5,7 @@ import { Cashiers } from './Cashiers.tsx';
 import { Products } from './Products.tsx';
 import { Stock } from './Stock.tsx';
 import { Sales } from './Sales.tsx';
+import { Expenses } from './Expenses.tsx';
 
 function subscribe(listener: () => void) {
   window.addEventListener('hashchange', listener);
@@ -28,6 +29,7 @@ export function App() {
         {state?.kind === 'authenticated' && <a href="#/ventas" aria-current={route.startsWith('#/ventas') ? 'page' : undefined}>Ventas</a>}
         {state?.kind === 'authenticated' && state.user.role === 'ADMINISTRADOR' && <a href="#/stock" aria-current={route.startsWith('#/stock') ? 'page' : undefined}>Stock</a>}
         {state?.kind === 'authenticated' && state.user.role === 'ADMINISTRADOR' && <a href="#/cajeros" aria-current={route === '#/cajeros' ? 'page' : undefined}>Cajeros</a>}
+        {state?.kind === 'authenticated' && state.user.role === 'ADMINISTRADOR' && <a href="#/gastos" aria-current={route.startsWith('#/gastos') ? 'page' : undefined}>Gastos</a>}
       </nav>{state?.kind === 'authenticated' ? <div className="session-identity">
         <span><strong>{state.user.displayName}</strong><small>{state.user.role === 'ADMINISTRADOR' ? 'Administrador' : 'Cajero'}</small></span>
         <button className="secondary" onClick={() => { window.location.hash = '#/'; void store?.logout(); }}>Cerrar sesión</button>
@@ -50,6 +52,8 @@ export function App() {
         <section className="note" role="alert"><h1>Acceso no autorizado</h1><p>Los ajustes, el historial y el bajo stock requieren una cuenta de Administrador.</p><a href="#/productos">Volver a productos</a></section>
         : route === '#/cajeros' ? state?.kind !== 'authenticated' ? <SessionPanel store={store} state={state} /> : state.user.role === 'ADMINISTRADOR' && store ? <Cashiers store={store} /> :
         <section className="note" role="alert"><h1>Acceso no autorizado</h1><p>La gestión de Cajeros requiere una cuenta de Administrador.</p><a href="#/">Volver al inicio</a></section>
+        : route === '#/gastos' || route.startsWith('#/gastos/') ? state?.kind !== 'authenticated' ? <SessionPanel store={store} state={state} /> : state.user.role === 'ADMINISTRADOR' && store ? <Expenses key={route} route={route} store={store} /> :
+        <section className="note" role="alert"><h1>Acceso no autorizado</h1><p>Los gastos requieren una cuenta de Administrador.</p><a href="#/">Volver al inicio</a></section>
         : route === '#/conexion' ? <Availability /> : <>
         <div className="page-heading"><p className="eyebrow">Navegación</p><h1>Página no encontrada</h1><p>Esta dirección no está disponible.</p></div>
         <a className="button-link" href="#/">Volver al inicio</a>

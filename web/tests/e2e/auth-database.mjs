@@ -23,7 +23,7 @@ try {
   if (action === 'prepare') {
     await applyMigrations(pool);
     // Disposable fixture reset only; product deletion remains forbidden in the application.
-    await pool.query('TRUNCATE sgci.refunds, sgci.payments, sgci.sale_lines, sgci.sale_revisions, sgci.sales, sgci.stock_movements, sgci.stock_adjustments, sgci.products');
+    await pool.query('TRUNCATE sgci.expenses, sgci.refunds, sgci.payments, sgci.sale_lines, sgci.sale_revisions, sgci.sales, sgci.stock_movements, sgci.stock_adjustments, sgci.products');
     await pool.query('DELETE FROM sgci.sessions');
     await pool.query('DELETE FROM sgci.login_limits');
     await pool.query('DELETE FROM sgci.users');
@@ -49,7 +49,18 @@ try {
       sgci.cancel_sale(uuid,uuid,uuid,uuid,boolean),sgci.resolve_cash_sale(uuid,uuid,uuid),
       sgci.record_refund(uuid,uuid,uuid,numeric,date,text,boolean,text,text),
       sgci.cancel_refunded_sale(uuid,uuid,uuid,uuid,uuid,boolean) TO "${appUser}"`);
+    await pool.query(`GRANT SELECT ON sgci.expenses TO "${appUser}"`);
+    await pool.query(`GRANT EXECUTE ON FUNCTION sgci.record_expense(uuid,uuid,date,text,numeric),sgci.void_expense(uuid,uuid,boolean) TO "${appUser}"`);
     process.stdout.write(JSON.stringify({ password }));
+  } else if (action === 'expenses-pages') {
+    const actor = (await pool.query("SELECT id FROM sgci.users WHERE role='ADMINISTRADOR'")).rows[0].id;
+    for (let n = 1; n <= 101; n++) {
+      await pool.query('SELECT sgci.record_expense($1,$2,$3,$4,$5)', [actor,
+        `10000000-0000-0000-0000-${String(n).padStart(12, '0')}`, '2024-02-29', `Gasto ${n}`, '0.10']);
+    }
+  } else if (action === 'expenses-total') {
+    const result = await pool.query('SELECT count(*)::integer count, coalesce(sum(amount) FILTER (WHERE voided_at IS NULL),0.00)::text total FROM sgci.expenses');
+    process.stdout.write(JSON.stringify(result.rows[0]));
   } else if (action === 'products') {
     await pool.query(`INSERT INTO sgci.products (id,code,name,description,price,minimum_stock,stock,active) VALUES
       ('00000000-0000-0000-0000-000000000001','ACT-01','Producto activo','Descripción de prueba',1234.50,3,7,true),
