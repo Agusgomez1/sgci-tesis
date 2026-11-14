@@ -95,6 +95,11 @@ footer { display: flex; gap: 20px; justify-content: space-between; max-width: 11
 .product-form > p { font-size: 13px; margin-bottom: 10px; }
 .product-form input:disabled, .product-form textarea:disabled { background: #f4f6f5; }
 .header-inner { gap: 24px; flex-wrap: wrap; }
+.header-inner nav { flex-wrap: wrap; }
+.summary-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 24px 0; }
+.summary-values > div { padding: 20px; border: 1px solid #dce5df; border-radius: 8px; background: #f4f6f5; }
+.summary-values dt { color: #596d67; font-size: 14px; }
+.summary-values dd { margin: 8px 0 0; font-size: 25px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .stock-tabs { flex-wrap: wrap; margin-bottom: 24px; }
 .stock-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; margin: 24px 0; }
 .stock-filters label { display: grid; gap: 6px; font-weight: 600; }
