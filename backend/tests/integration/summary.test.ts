@@ -84,10 +84,11 @@ test('resumen comercial con HTTP, datos y concurrencia PostgreSQL reales', { tim
   };
   await sale('confirmed',['2.50']); await expense(today,'1.00');
   const snapshot = async () => Promise.all(['users','products','sales','sale_revisions','sale_lines','payments','refunds','stock_movements','expenses']
-    .map(table => owner.query(`SELECT to_jsonb(t) value FROM sgci.${table} t ORDER BY to_jsonb(t)::text`).then(r => r.rows)));
+    .map(table => owner.query(`SELECT to_jsonb(t) value FROM sgci.${table} t ORDER BY to_jsonb(t)::text`).then(r => r.rows.map(row => table === 'products'
+      ? { value: { barcode: null, barcode_version: 0, ...row.value } } : row))));
   await t.test('migración de índice desde 0012 conserva datos y es repetible', async () => {
     const before = await snapshot();
-    assert.deepEqual(await applyMigrations(owner), ['0013_summary_queries.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0013_summary_queries.sql', '0014_product_barcodes.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner); assert.deepEqual(await snapshot(), before);
     const index = (await owner.query("SELECT indexdef FROM pg_indexes WHERE schemaname='sgci' AND indexname='sales_confirmed_period'")).rows[0].indexdef as string;
     assert.match(index, /confirmed_at/); assert.match(index, /CONFIRMADA/);

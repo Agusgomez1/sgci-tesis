@@ -50,7 +50,7 @@ test('catálogo por HTTP con PostgreSQL y rol SQL restringido', { timeout: 12000
     const previousAuth = new AuthService(owner, readAuthConfig({ NODE_ENV: 'test', AUTH_WEB_ORIGIN: origin }));
     const session = await previousAuth.login('admin', password, '192.0.2.1', 'WEB');
     await assert.rejects(verifyMigrations(owner), /pendientes/);
-    assert.deepEqual(await applyMigrations(owner), ['0004_products.sql', '0005_stock_adjustments.sql', '0006_sale_preparation.sql', '0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0004_products.sql', '0005_stock_adjustments.sql', '0006_sale_preparation.sql', '0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql']);
     assert.deepEqual(await applyMigrations(owner), []);
     await verifyMigrations(owner);
     assert.equal((await previousAuth.authenticate(session.token, 'WEB')).userId, session.principal.userId);
@@ -106,10 +106,10 @@ test('catálogo por HTTP con PostgreSQL y rol SQL restringido', { timeout: 12000
     const response = await call('', { ...input, code: ' ART-001 ', price: '9007199254740993.99' });
     assert.equal(response.status, 201);
     const { product } = await response.json();
-    assert.deepEqual(Object.keys(product).sort(), ['active', 'code', 'description', 'id', 'minimumStock', 'name', 'price', 'stock']);
+    assert.deepEqual(Object.keys(product).sort(), ['active', 'barcode', 'barcodeVersion', 'code', 'description', 'id', 'minimumStock', 'name', 'price', 'stock']);
     id = product.id;
     assert.match(id, /^[0-9a-f-]{36}$/);
-    assert.deepEqual(product, { ...input, id, price: '9007199254740993.99', stock: 0, active: true });
+    assert.deepEqual(product, { ...input, barcode: null, barcodeVersion: '0', id, price: '9007199254740993.99', stock: 0, active: true });
     for (const identity of credentials) assert.equal((await call(`/${id}`, undefined, identity)).status, 200);
     const small = await call('', { ...input, code: 'CENTAVO', description: '', price: '0.01', minimumStock: 2147483647 });
     assert.equal(small.status, 201);
@@ -174,7 +174,7 @@ test('catálogo por HTTP con PostgreSQL y rol SQL restringido', { timeout: 12000
     await owner.query('UPDATE sgci.products SET stock=7 WHERE id=$1', [id]);
     const updated = { ...input, code: 'EDITADO', name: 'Nombre nuevo', price: '15.2', minimumStock: 8 };
     assert.equal((await call(`/${id}/details`, updated)).status, 200);
-    assert.deepEqual(await get(id), { ...updated, id, stock: 7, active: true, price: '15.20' });
+    assert.deepEqual(await get(id), { ...updated, barcode: null, barcodeVersion: '0', id, stock: 7, active: true, price: '15.20' });
     assert.equal((await call(`/${id}/activation`, { active: false })).status, 200);
     for (const [index, identity] of credentials.entries()) {
       assert.equal((await call(`/${id}`, undefined, identity)).status, index < 2 ? 200 : 404);
@@ -254,7 +254,7 @@ test('catálogo por HTTP con PostgreSQL y rol SQL restringido', { timeout: 12000
     }
     const responses = await Promise.all([call(`/${id}/details`, { ...input, code: 'EDITADO', name: 'Final' }), call(`/${id}/activation`, { active: false })]);
     assert.ok(responses.every(r => r.status === 200));
-    assert.deepEqual(await get(id), { ...input, id, code: 'EDITADO', name: 'Final', stock: 11, active: false });
+    assert.deepEqual(await get(id), { ...input, barcode: null, barcodeVersion: '0', id, code: 'EDITADO', name: 'Final', stock: 11, active: false });
   });
 
   await t.test('paginación acotada sin omisiones por rol y bajo stock; códigos editables no cambian el orden', async () => {

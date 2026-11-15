@@ -54,7 +54,7 @@ test('preparación y aceptación de ventas con PostgreSQL, HTTP y rol restringid
     await owner.query("INSERT INTO sgci.products(id,code,name,description,price,minimum_stock,stock) VALUES($1,'PREVIO','Previo','',1.25,0,7)", [id]);
     const stock = new StockService(owner);
     await stock.confirm(login.principal, (await stock.review(login.principal, id, { count: 8, reason: 'Conteo previo' })).id, { confirmed: true });
-    assert.deepEqual(await applyMigrations(owner), ['0006_sale_preparation.sql', '0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0006_sale_preparation.sql', '0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.equal((await oldAuth.authenticate(oldToken, 'WEB')).username, 'admin.sales');
     assert.equal((await owner.query('SELECT stock FROM sgci.products WHERE id=$1', [id])).rows[0].stock, 8);

@@ -7,8 +7,8 @@ GRANT INSERT(id, username, display_name, password_hash) ON sgci.users TO :"app_r
 GRANT UPDATE(username, display_name, active, password_hash) ON sgci.users TO :"app_role";
 GRANT SELECT, INSERT, UPDATE ON sgci.sessions, sgci.login_limits TO :"app_role";
 GRANT SELECT ON sgci.products TO :"app_role";
-GRANT INSERT(id, code, name, description, price, minimum_stock) ON sgci.products TO :"app_role";
-GRANT UPDATE(code, name, description, price, minimum_stock, active) ON sgci.products TO :"app_role";
+GRANT INSERT(id, code, name, description, price, minimum_stock, barcode) ON sgci.products TO :"app_role";
+GRANT UPDATE(code, name, description, price, minimum_stock, active, barcode) ON sgci.products TO :"app_role";
 GRANT SELECT ON sgci.stock_adjustments, sgci.stock_movements TO :"app_role";
 GRANT INSERT(id, product_id, responsible_id, product_code, product_name, username, display_name,
   previous_stock, expected_version, counted_stock, reason) ON sgci.stock_adjustments TO :"app_role";

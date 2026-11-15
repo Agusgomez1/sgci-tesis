@@ -15,6 +15,16 @@ test('catálogo valida identidad, importes exactos, unidades, actividad y págin
     { products: Array(101).fill(product), next: null }]) assert.equal(parseProductPage(value), null);
 });
 
+test('el catálogo vigente acepta la extensión de barras sin cambiar su contrato ni enviar retiros', () => {
+  for (const barcode of [null, '000Abc']) {
+    const extended = { ...product, barcode, barcodeVersion: '9007199254740993' };
+    assert.deepEqual(parseProduct(extended), product);
+    assert.deepEqual(parseProductPage({ products: [extended], next: null }), { products: [product], next: null });
+  }
+  const body = productInput({ ...product, minimumStock: '0' });
+  assert.ok(body); assert.equal(Object.hasOwn(body, 'barcode'), false);
+});
+
 test('entrada comercial preserva texto decimal, admite coma y no envía stock ni estado', () => {
   const fields = { code: ' A-1 ', name: ' Producto ', description: ' Detalle\nmultilínea ', price: '9007199254740993,99', minimumStock: '0' };
   assert.deepEqual(productInput(fields), { code: 'A-1', name: 'Producto', description: 'Detalle\nmultilínea', price: '9007199254740993.99', minimumStock: 0 });

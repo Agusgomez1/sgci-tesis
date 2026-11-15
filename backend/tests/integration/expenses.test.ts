@@ -58,10 +58,11 @@ test('gastos: HTTP, migración e integridad con PostgreSQL real', { timeout: 120
   const refund = (await owner.query('SELECT id FROM sgci.refunds WHERE sale_id=$1', [sale])).rows[0].id;
   await owner.query('SELECT sgci.cancel_refunded_sale($1,$2,$3,$4,$5,true)', [actor,sale,revision,payment,refund]);
   const commercialSnapshot = async () => Promise.all(['products','sales','sale_revisions','sale_lines','payments','refunds','stock_movements']
-    .map(table => owner.query(`SELECT to_jsonb(t) value FROM sgci.${table} t ORDER BY to_jsonb(t)::text`).then(r => r.rows)));
+    .map(table => owner.query(`SELECT to_jsonb(t) value FROM sgci.${table} t ORDER BY to_jsonb(t)::text`).then(r => r.rows.map(row => table === 'products'
+      ? { value: { barcode: null, barcode_version: 0, ...row.value } } : row))));
   const before = await commercialSnapshot();
   await t.test('migra desde 0011 conservando historia comercial y sin fabricar gastos', async () => {
-    assert.deepEqual(await applyMigrations(owner), ['0012_expenses.sql', '0013_summary_queries.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.deepEqual(await commercialSnapshot(), before);
     assert.equal((await owner.query('SELECT count(*) FROM sgci.expenses')).rows[0].count, '0');

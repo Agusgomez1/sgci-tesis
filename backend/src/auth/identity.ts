@@ -21,6 +21,7 @@ export function normalizeUsername(value: unknown): string {
 // Capabilities only: each domain must also validate its states and load ownership from PostgreSQL.
 const rules = {
   'products.read': 'read', 'sales.read': 'read',
+  'products.lookupBarcode': 'web',
   'products.readInactive': 'adminRead', 'stock.low': 'adminRead',
   'expenses.read': 'adminRead', 'summary.read': 'adminRead',
   'users.manage': 'adminWrite', 'products.manage': 'adminWrite',

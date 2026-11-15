@@ -44,11 +44,12 @@ test('persistencia y proceso contra PostgreSQL real', { timeout: 60000 }, async 
   const closureMigration = '0011_refunded_sale_closure.sql';
   const expenseMigration = '0012_expenses.sql';
   const summaryMigration = '0013_summary_queries.sql';
+  const barcodeMigration = '0014_product_barcodes.sql';
   const original = await readFile(new URL('../../migrations/0001_ars_amount.sql', import.meta.url), 'utf8');
   await writeFile(join(fixture, first), original);
   await writeFile(join(fixture, second), 'CREATE TABLE sgci.partial (id integer); SELECT 1 / 0;');
   t.after(async () => {
-    for (const name of [first, second, authMigration, cashierMigration, productMigration, stockMigration, saleMigration, cashMigration, queryMigration, resolutionMigration, refundMigration, closureMigration, expenseMigration, summaryMigration]) {
+    for (const name of [first, second, authMigration, cashierMigration, productMigration, stockMigration, saleMigration, cashMigration, queryMigration, resolutionMigration, refundMigration, closureMigration, expenseMigration, summaryMigration, barcodeMigration]) {
       try { await unlink(join(fixture, name)); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     }
@@ -60,7 +61,7 @@ test('persistencia y proceso contra PostgreSQL real', { timeout: 60000 }, async 
     await assert.rejects(applyMigrations(pool, directory), { code: '22012' });
     assert.equal((await pool.query("SELECT to_regnamespace('sgci') AS schema")).rows[0].schema, null);
     const applied = await Promise.all([applyMigrations(pool), applyMigrations(pool)]);
-    assert.deepEqual(applied.flat(), [first, authMigration, cashierMigration, productMigration, stockMigration, saleMigration, cashMigration, queryMigration, resolutionMigration, refundMigration, closureMigration, expenseMigration, summaryMigration]);
+    assert.deepEqual(applied.flat(), [first, authMigration, cashierMigration, productMigration, stockMigration, saleMigration, cashMigration, queryMigration, resolutionMigration, refundMigration, closureMigration, expenseMigration, summaryMigration, barcodeMigration]);
     assert.deepEqual(await applyMigrations(pool), []);
     await verifyMigrations(pool);
     await writeFile(join(fixture, first), original.replace(/\r?\n/g, '\r\n'));
@@ -78,10 +79,11 @@ test('persistencia y proceso contra PostgreSQL real', { timeout: 60000 }, async 
     await writeFile(join(fixture, closureMigration), await readFile(new URL(`../../migrations/${closureMigration}`, import.meta.url)));
     await writeFile(join(fixture, expenseMigration), await readFile(new URL(`../../migrations/${expenseMigration}`, import.meta.url)));
     await writeFile(join(fixture, summaryMigration), await readFile(new URL(`../../migrations/${summaryMigration}`, import.meta.url)));
+    await writeFile(join(fixture, barcodeMigration), await readFile(new URL(`../../migrations/${barcodeMigration}`, import.meta.url)));
     assert.deepEqual(await applyMigrations(pool, directory), []);
     await writeFile(join(fixture, first), original + '\n-- changed after application');
     await assert.rejects(applyMigrations(pool, directory), /historial/);
-    assert.equal((await pool.query('SELECT count(*) FROM sgci.schema_migrations')).rows[0].count, '13');
+    assert.equal((await pool.query('SELECT count(*) FROM sgci.schema_migrations')).rows[0].count, '14');
   });
 
   await t.test('ARS, DATE e instantes conservan precisión; PostgreSQL rechaza fracciones de centavo y no finitos', async () => {

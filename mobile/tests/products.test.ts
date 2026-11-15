@@ -5,6 +5,15 @@ import type { Product, ProductsResult, Query } from '../src/products.ts';
 const product: Product = { id: '00000000-0000-4000-8000-000000000001', code: 'P1', name: 'Producto', description: '', price: '9007199254740993.21', stock: 0, minimumStock: 0, active: true };
 const catalog: Query = { kind: 'catalog', after: null };
 const page = { products: [product], next: null };
+
+test('la consulta Mobile conserva el contrato ante los campos opcionales de barras del backend', () => {
+  for (const barcode of [null, '000Abc']) {
+    const extended = { ...product, barcode, barcodeVersion: '9007199254740993' };
+    assert.deepEqual(parseProduct(extended), product);
+    assert.deepEqual(parseProducts({ product: extended }, { kind: 'detail', id: product.id }, 'CAJERO'), { kind: 'product', product });
+    assert.deepEqual(parseProducts({ products: [extended], next: null }, catalog, 'ADMINISTRADOR'), { kind: 'page', ...page });
+  }
+});
 test('precio decimal exacto, stock cero y proyección de campos públicos', () => {
   assert.equal(displayPrice(product.price), 'ARS 9.007.199.254.740.993,21');
   assert.deepEqual(parseProduct({ ...product, secret: 'private' }), product);

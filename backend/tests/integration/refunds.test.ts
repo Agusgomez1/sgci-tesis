@@ -61,14 +61,15 @@ test('devoluciones externas, integridad e intercalaciones reales en PostgreSQL',
   const snapshot = async (refunds = false) => {
     const rows: Record<string, unknown> = {};
     for (const table of ['sales','payments','sale_revisions','sale_lines','products','stock_movements', ...(refunds ? ['refunds'] : [])]) {
-      rows[table] = (await owner.query(`SELECT to_jsonb(t) - 'resolution_refund_id' data FROM sgci.${table} t ORDER BY to_jsonb(t)::text`)).rows;
+      rows[table] = (await owner.query(`SELECT to_jsonb(t) - 'resolution_refund_id' data FROM sgci.${table} t ORDER BY to_jsonb(t)::text`)).rows.map(row => table === 'products'
+        ? { data: { barcode: null, barcode_version: 0, ...row.data } } : row);
     }
     return rows;
   };
   await t.test('actualiza desde 0009 con ventas/pagos/historia existentes sin fabricar regularizaciones', async () => {
     for (const state of ['prepared','started','confirmed','blocked','cancelled']) await setup(state);
     const before = await snapshot();
-    assert.deepEqual(await applyMigrations(owner), ['0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.deepEqual(await snapshot(), before);
     assert.equal((await owner.query('SELECT count(*) FROM sgci.refunds')).rows[0].count, '0');
