@@ -27,7 +27,7 @@ test('Administrador crea, consulta y edita con importes exactos y stock de solo 
   await page.screenshot({ path: info.outputPath('producto-alta.png'), fullPage: true });
   const sent = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/products'));
   await page.getByRole('button', { name: 'Guardar producto', exact: true }).click();
-  expect((await sent).postDataJSON()).toEqual({ code: 'NUE-01', name: 'Nuevo producto de prueba', description: 'Detalle comercial\nSegunda línea', price: '9007199254740993.99', minimumStock: 4 });
+  expect((await sent).postDataJSON()).toEqual({ code: 'NUE-01', name: 'Nuevo producto de prueba', description: 'Detalle comercial\nSegunda línea', price: '9007199254740993.99', minimumStock: 4, barcode: null });
   await expect(page.getByText('Producto creado con stock inicial cero.', { exact: true })).toBeVisible();
   await expect(page.locator('dd').filter({ hasText: /^ARS 9\.007\.199\.254\.740\.993,99/ })).toBeVisible();
   await expect(page.getByText('0 unidades', { exact: true })).toBeVisible();

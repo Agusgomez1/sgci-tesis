@@ -38,7 +38,7 @@ try {
     await pool.query(`GRANT INSERT(id,username,display_name,password_hash), UPDATE(username,display_name,active,password_hash) ON sgci.users TO "${appUser}"`);
     await pool.query(`GRANT SELECT, INSERT, UPDATE ON sgci.sessions, sgci.login_limits TO "${appUser}"`);
     await pool.query(`GRANT SELECT ON sgci.products TO "${appUser}"`);
-    await pool.query(`GRANT INSERT(id,code,name,description,price,minimum_stock), UPDATE(code,name,description,price,minimum_stock,active) ON sgci.products TO "${appUser}"`);
+    await pool.query(`GRANT INSERT(id,code,name,description,price,minimum_stock,barcode), UPDATE(code,name,description,price,minimum_stock,active,barcode) ON sgci.products TO "${appUser}"`);
     await pool.query(`GRANT SELECT ON sgci.stock_adjustments, sgci.stock_movements TO "${appUser}"`);
     await pool.query(`GRANT INSERT(id,product_id,responsible_id,product_code,product_name,username,display_name,previous_stock,expected_version,counted_stock,reason) ON sgci.stock_adjustments TO "${appUser}"`);
     await pool.query(`GRANT EXECUTE ON FUNCTION sgci.confirm_stock_adjustment(uuid,uuid) TO "${appUser}"`);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getJson } from '../src/api/http.ts';
+import { getJson, requestJson } from '../src/api/http.ts';
 
 const url = 'https://example.test/api/health';
 const jsonHeaders = { 'content-type': 'application/json' };
@@ -40,4 +40,17 @@ test('distingue red, tiempo agotado y cancelación sin reflejar diagnósticos in
   const controller = new AbortController();
   controller.abort();
   assert.deepEqual(await getJson(url, { fetcher: pending, signal: controller.signal }), { kind: 'cancelled' });
+});
+
+test('solo expone los códigos solicitados, sin mensajes privados ni éxito ante errores malformados', async () => {
+  const codes = ['PRODUCT_CODE_TAKEN', 'PRODUCT_BARCODE_TAKEN', 'PRODUCT_BARCODE_CHANGED'];
+  for (const code of codes) {
+    const fetcher = async () => new Response(JSON.stringify({ error: { code, message: 'detalle privado', requestId: 'interno' } }), { status: 409, headers: jsonHeaders });
+    assert.deepEqual(await requestJson(url, { errorCodes: codes }, { fetcher }), { kind: 'http-error', status: 409, code });
+    assert.deepEqual(await getJson(url, { fetcher }), { kind: 'http-error', status: 409 });
+  }
+  for (const body of ['null', '{}', '{', '{"error":null}', '{"error":{"code":"NO_PERMITIDO","message":"privado"}}']) {
+    assert.deepEqual(await requestJson(url, { errorCodes: codes }, { fetcher: async () => new Response(body, { status: 409, headers: jsonHeaders }) }), { kind: 'http-error', status: 409 });
+  }
+  assert.deepEqual(await requestJson(url, { errorCodes: codes }, { fetcher: async () => new Response('{"error":{"code":"PRODUCT_BARCODE_CHANGED"}}', { status: 409, headers: { 'content-type': 'text/html' } }) }), { kind: 'http-error', status: 409 });
 });

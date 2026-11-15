@@ -1,7 +1,7 @@
 export type RequestResult =
   | { kind: 'data'; value: unknown }
   | { kind: 'empty' | 'offline' | 'timeout' | 'invalid-response' | 'cancelled' }
-  | { kind: 'http-error'; status: number };
+  | { kind: 'http-error'; status: number; code?: string };
 
 export interface RequestOptions {
   signal?: AbortSignal;
@@ -18,6 +18,7 @@ interface RequestSettings {
   body?: unknown;
   credentials?: 'omit' | 'same-origin';
   noContent?: boolean;
+  errorCodes?: readonly string[];
 }
 
 export async function requestJson(url: string, settings: RequestSettings, options: RequestOptions = {}): Promise<RequestResult> {
@@ -31,7 +32,18 @@ export async function requestJson(url: string, settings: RequestSettings, option
       ...(settings.body === undefined ? {} : { body: JSON.stringify(settings.body) }),
       cache: 'no-store', credentials: settings.credentials ?? 'omit', redirect: 'error',
     });
-    if (!response.ok) return { kind: 'http-error', status: response.status };
+    if (!response.ok) {
+      // Only retain explicitly requested codes; never surface provider messages or diagnostics.
+      let code: string | undefined;
+      if (settings.errorCodes && response.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+        try {
+          const body: unknown = await response.json();
+          const candidate = (body as { error?: { code?: unknown } } | null)?.error?.code;
+          if (typeof candidate === 'string' && settings.errorCodes.includes(candidate)) code = candidate;
+        } catch { /* Preserve the HTTP rejection even when its body is malformed. */ }
+      }
+      return { kind: 'http-error', status: response.status, ...(code === undefined ? {} : { code }) };
+    }
     if (settings.noContent) return { kind: response.status === 204 ? 'empty' : 'invalid-response' };
     if (response.status === 204) return { kind: 'empty' };
     const text = await response.text();
