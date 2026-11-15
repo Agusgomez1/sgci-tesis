@@ -7,6 +7,7 @@ import { Stock } from './Stock.tsx';
 import { Sales } from './Sales.tsx';
 import { Expenses } from './Expenses.tsx';
 import { Summary } from './Summary.tsx';
+import { Home } from './Home.tsx';
 
 function subscribe(listener: () => void) {
   window.addEventListener('hashchange', listener);
@@ -35,20 +36,10 @@ export function App() {
       </nav>{state?.kind === 'authenticated' ? <div className="session-identity">
         <span><strong>{state.user.displayName}</strong><small>{state.user.role === 'ADMINISTRADOR' ? 'Administrador' : 'Cajero'}</small></span>
         <button className="secondary" onClick={() => { window.location.hash = '#/'; void store?.logout(); }}>Cerrar sesión</button>
-      </div> : <span className="stage">Versión inicial</span>}
+      </div> : <span className="stage">Gestión comercial</span>}
     </div></header>
     <main id="contenido" tabIndex={-1}>
-      {route === '#/' && state?.kind !== 'authenticated' ? <SessionPanel store={store} state={state} /> : route === '#/' ? <>
-        <div className="page-heading"><p className="eyebrow">Bienvenido a SGCI</p><h1>La base de tu gestión comercial.</h1>
-          <p>Un proyecto para reunir la información y las operaciones de tu comercio en un mismo lugar.</p></div>
-        <section className="welcome-panel" aria-labelledby="welcome-heading">
-          <div><span className="label">Primer avance</span><h2 id="welcome-heading">Empezamos por estar conectados.</h2>
-            <p>Tu sesión está verificada. Consultá el catálogo y la disponibilidad de productos. La navegación ofrece las opciones disponibles para tu rol.</p>
-            <a className="button-link" href="#/conexion">Comprobar conexión <span aria-hidden="true">↗</span></a></div>
-          <div className="connection-art" aria-hidden="true"><span>WEB</span><i></i><span>SGCI</span></div>
-        </section>
-        <aside className="note"><strong>Alcance de esta versión</strong><p>Podés preparar y cobrar tus ventas en efectivo y consultar el historial comercial. La facturación y los cobros por Mercado Pago y POS siguen pendientes.</p></aside>
-      </> : route === '#/productos' ? state?.kind === 'authenticated' && store ? <Products store={store} admin={state.user.role === 'ADMINISTRADOR'} /> : <SessionPanel store={store} state={state} />
+      {route === '#/' && state?.kind !== 'authenticated' ? <SessionPanel store={store} state={state} /> : route === '#/' && state?.kind === 'authenticated' ? <Home admin={state.user.role === 'ADMINISTRADOR'} /> : route === '#/productos' ? state?.kind === 'authenticated' && store ? <Products store={store} admin={state.user.role === 'ADMINISTRADOR'} /> : <SessionPanel store={store} state={state} />
         : route === '#/ventas' || route.startsWith('#/ventas/') ? state?.kind === 'authenticated' && store ? <Sales key={route} route={route} store={store} userId={state.user.userId} /> : <SessionPanel store={store} state={state} />
         : route === '#/stock' || route.startsWith('#/stock/') ? state?.kind !== 'authenticated' ? <SessionPanel store={store} state={state} /> : state.user.role === 'ADMINISTRADOR' && store ? <Stock key={route} route={route} store={store} /> :
         <section className="note" role="alert"><h1>Acceso no autorizado</h1><p>Los ajustes, el historial y el bajo stock requieren una cuenta de Administrador.</p><a href="#/productos">Volver a productos</a></section>

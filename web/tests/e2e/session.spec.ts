@@ -18,7 +18,7 @@ for (const [username, name, role] of [['e2e.admin', 'Administrador de prueba', '
     await login(page, credentials.password, username);
     await expect(page.getByText(name!, { exact: true })).toBeVisible();
     await expect(page.getByText(role!, { exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'La base de tu gestión comercial.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Panel principal' })).toBeVisible();
     const cookies = await context.cookies();
     const session = cookies.find(cookie => cookie.name === 'sgci_session');
     expect(session?.httpOnly).toBe(true);
@@ -27,7 +27,7 @@ for (const [username, name, role] of [['e2e.admin', 'Administrador de prueba', '
     expect(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }))).toEqual({ local: 0, session: 0 });
     await page.reload();
     await expect(page.getByText(name!, { exact: true })).toBeVisible();
-    await page.getByRole('link', { name: 'Comprobar conexión' }).click();
+    await page.getByRole('link', { name: 'Conexión', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Servicio disponible' })).toBeVisible();
     await expect(page.getByText(name!, { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Inicio', exact: true }).click();
@@ -56,7 +56,7 @@ test('credenciales incorrectas y quinto fallo bloqueado sin mostrar detalles pri
     await expect(page.getByRole('button', { name: 'Ingresar', exact: true })).toBeEnabled();
   }
   await expect(page.getByText(/Acceso bloqueado temporalmente/)).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'La base de tu gestión comercial.' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Panel principal' })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('acceso-bloqueado.png'), fullPage: true });
 });
 
