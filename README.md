@@ -1,12 +1,38 @@
-# SGCI — Avance del Parcial 2
+# SGCI — Sistema de Gestión Comercial Inteligente
 
-Proyecto de Francisco Gerardi y Agustín Gómez, Analista de Sistemas. Web operativa y Android de consulta sobre una API Node.js/Express y PostgreSQL. Esta entrega privada es una fotografía independiente del avance; no acredita el MVP completo ni aceptación docente.
+Proyecto académico de **Escuela Da Vinci**, desarrollado para **Seminario Final** de la carrera **Analista de Sistemas**. Integrantes: **Francisco Gerardi y Agustín Gómez**.
 
-Aplicación fuente: `d0e59eae7de20bf2837e3e930884c42e299df95d`. El código, pruebas, migraciones y herramientas se conservan sin cambios. Los documentos se adaptan para esta entrega. El historial de esta copia deriva del filtrado del desarrollo original: conserva autores y fechas, excluye documentación interna, adapta referencias históricas y modifica los SHA. No representa nuevos trabajos ni acredita nuevas pruebas. No se sincroniza automáticamente con desarrollo.
+SGCI centraliza la gestión de productos, existencias, ventas en efectivo y gastos de un comercio. Permite operar desde una aplicación Web y consultar la misma información desde Android, con acceso según los roles Administrador y Cajero. Su arquitectura combina Web con React y Vite, Android con React Native y Expo, una API REST con Node.js y Express, y persistencia en PostgreSQL. El backend aplica las reglas comerciales y los permisos de ambos clientes.
 
 ## Alcance y entregables
 
-Sesiones por rol, Cajeros, productos y barras opcionales, stock por conteo, ventas en efectivo, resolución de pendientes, registro de devoluciones externas, gastos y resumen. Android consulta datos compartidos sin escritura comercial. MP/POS/ARCA, fiscalidad/anulación completas y aceptación integral siguen pendientes.
+### Funcionalidades Web
+
+- **Acceso:** inicio y cierre de sesión, verificación de vigencia y navegación según el rol.
+- **Cajeros:** el Administrador crea y consulta cuentas, edita sus datos, activa o desactiva el acceso y restablece contraseñas.
+- **Productos:** consulta de catálogo, detalle y stock; mantenimiento administrativo de código interno, código de barras opcional, nombre, descripción, precio, mínimo y actividad.
+- **Stock:** el Administrador registra conteos con motivo, revisa la diferencia antes de confirmar y consulta movimientos por producto y período, además del bajo stock actual.
+- **Ventas en efectivo:** preparación de ventas propias mediante selección de productos o ingreso de códigos de barras con Enter; revisión y aceptación del detalle e importe, declaración de recepción del efectivo y confirmación con actualización de stock.
+- **Historial y resolución:** consulta de ventas por período y estado, con precios y responsables históricos; cancelación de pendientes cuando corresponde y resolución administrativa de cobros aprobados cuya venta no pudo confirmarse.
+- **Devoluciones externas:** el Administrador registra una devolución total ya realizada fuera del sistema y puede cerrar por separado una venta pendiente devuelta. El registro conserva la evidencia declarada; no ejecuta transferencias de dinero.
+- **Gastos y resumen:** registro, consulta y baja lógica de gastos por el Administrador; consulta por período de cantidad y total de ventas confirmadas, gastos vigentes y diferencia ventas menos gastos, que no representa ganancia contable.
+
+### Funcionalidades Android
+
+- Inicio y cierre de sesión para Administrador y Cajero, con almacenamiento del token en SecureStore y verificación contra el backend al reabrir la aplicación.
+- Consulta de productos autorizados, existencias, ventas y detalle histórico compartidos con Web.
+- Consultas de bajo stock, gastos y resumen comercial para el Administrador.
+- Actualización explícita de las consultas, con estados de carga, vacío y error. El canal Android es de consulta comercial y no mantiene una base comercial local.
+
+### Funcionalidades Backend
+
+- API REST compartida, con validación de entradas y autorización por identidad, rol, canal y operación.
+- Contraseñas protegidas con hash, limitación de intentos de acceso y sesiones revocables; cookies HttpOnly para Web y tokens Bearer para Android.
+- Persistencia mediante migraciones PostgreSQL, transacciones, restricciones y controles de concurrencia; conservación de importes exactos en ARS e información histórica.
+- Operaciones críticas idempotentes para evitar duplicar cobros, confirmaciones, movimientos y registros ante solicitudes repetidas.
+- Ejecución local con HTTPS para Web y Android, conexión PostgreSQL con TLS y permisos separados para migración y aplicación.
+
+### Documentación
 
 - [Backend e instalación HTTPS](backend/README.md).
 - [Web](web/README.md).
@@ -26,7 +52,7 @@ Instalar Git, Node.js 24.15.0 de la rama 24 con npm 11, PostgreSQL 18, OpenSSL 3
 En una terminal nueva, sin variables de otra instalación, clonar con la identidad GitHub propia. El destino `D:\sgci` es un ejemplo: elegir una carpeta nueva en una unidad física disponible. Para Android, limitar la raíz del checkout a 22 caracteres y usar la copia nativa `.local/a` y una caché Gradle corta según Mobile. No usar `subst`, unidades de red ni enlaces para abreviar el checkout: Gradle puede resolver parte de las rutas a su ubicación física y mezclar unidades. No mover una copia ya preparada ni borrar sus evidencias para reintentar; usar otro destino nuevo.
 
 ```powershell
-git clone https://github.com/Agusgomez1/sgci-tesis-entrega.git D:\sgci
+git clone https://github.com/Agusgomez1/sgci-tesis.git D:\sgci
 cd D:\sgci
 git fetch origin
 git switch --detach origin/main
@@ -89,9 +115,9 @@ Web y Mobile llaman a la misma API REST; solo backend accede a PostgreSQL. Las c
 | `PG*`, `AUTH_*`, `HOST`, `PORT`, `HTTPS_*`, `WEB_DIST_DIR` | Solo backend/proceso local. La demo los genera en `config/backend.env`; [configuración manual](backend/README.md#instalación-y-ejecución-local) y [ejemplo](backend/.env.example). |
 | `NODE_EXTRA_CA_CERTS` | Ruta a la CA pública, definida antes de arrancar Node para validar PostgreSQL. |
 
-No versionar contraseñas, tokens, `.env`, claves de certificados ni datos personales. Cambiar una variable pública exige recompilar el cliente; cambiar la configuración de backend exige reiniciarlo. Los ambientes oficiales de Mercado Pago/POS/ARCA requieren credenciales y habilitaciones propias todavía pendientes; estas instrucciones no los simulan.
+No versionar contraseñas, tokens, `.env`, claves de certificados ni datos personales. Cambiar una variable pública exige recompilar el cliente; cambiar la configuración de backend exige reiniciarlo.
 
-### Librerías y versiones del incremento
+### Librerías y versiones
 
 | Componente | Dependencias principales fijadas |
 |---|---|
@@ -111,5 +137,4 @@ El historial Git registra los cambios y sus atribuciones, pero no implica elabor
 
 ## Uso académico privado
 
-Destinado a los integrantes y a la evaluación docente mediante acceso individual. No se concede autorización de difusión pública ni una licencia general de reutilización. No se incluyen fuentes institucionales originales ni evidencias privadas. El informe PDF es la edición preparada para esta entrega; los originales permanecen intactos. La maquetación del DOCX original no fue verificada en el ensayo y ese editable no se incorpora a esta copia.
-
+Destinado a los integrantes y a la evaluación docente mediante acceso individual. No se concede autorización de difusión pública ni una licencia general de reutilización.
