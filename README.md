@@ -2,7 +2,7 @@
 
 Proyecto de Francisco Gerardi y Agustín Gómez, Analista de Sistemas. Web operativa y Android de consulta sobre una API Node.js/Express y PostgreSQL. Esta entrega privada es una fotografía independiente del avance; no acredita el MVP completo ni aceptación docente.
 
-Aplicación fuente: `d0e59eae7de20bf2837e3e930884c42e299df95d`. El código, pruebas, migraciones y herramientas se conservan sin cambios. Los documentos se adaptan para esta entrega sin trasladar el historial de desarrollo.
+Aplicación fuente: `d0e59eae7de20bf2837e3e930884c42e299df95d`. El código, pruebas, migraciones y herramientas se conservan sin cambios. Los documentos se adaptan para esta entrega. El historial de esta copia deriva del filtrado del desarrollo original: conserva autores y fechas, excluye documentación interna, adapta referencias históricas y modifica los SHA. No representa nuevos trabajos ni acredita nuevas pruebas. No se sincroniza automáticamente con desarrollo.
 
 ## Alcance y entregables
 
@@ -100,6 +100,14 @@ No versionar contraseñas, tokens, `.env`, claves de certificados ni datos perso
 | Mobile | Expo 58.0.23, React Native 0.88.1, React 19.3.0, SecureStore 58.0.2, safe-area-context 5.11.1. |
 | Herramientas comunes | npm 11.12.1, ESLint 10.14.0; archivos `package.json` y `package-lock.json` por componente. |
 
+
+## Responsabilidad académica y asistencia
+
+Francisco Gerardi y Agustín Gómez son los responsables académicos del SGCI y del contenido presentado.
+
+Durante el desarrollo del proyecto se utilizaron herramientas de inteligencia artificial, particularmente Codex, como asistencia en tareas de implementación, pruebas, verificaciones y documentación técnica. Las decisiones funcionales, la revisión de los resultados y la responsabilidad sobre la entrega corresponden a los integrantes del equipo.
+
+El historial Git registra los cambios y sus atribuciones, pero no implica elaboración exclusivamente manual ni permite cuantificar el aporte de las herramientas utilizadas.
 
 ## Uso académico privado
 
