@@ -1,8 +1,8 @@
 # Alcance funcional de SGCI
 
-Síntesis de las reglas aprobadas. Describe el alcance completo previsto, no una declaración de implementación total. La cobertura del corte se registra en VALIDACION_ENTREGA.md.
+Este documento define los requisitos del SGCI: alcance, actores, entidades, reglas funcionales y condiciones de calidad. Las capacidades implementadas se presentan en el [README principal](../README.md#aplicaciones-y-funcionalidades); los resultados de las pruebas y las verificaciones pendientes se detallan en [Validación de entrega](VALIDACION_ENTREGA.md). Las reglas y matrices siguientes expresan requisitos del sistema, incluidos los que aún requieren implementación o validación.
 
-## 3. Alcance del MVP académico
+## 1. Alcance del MVP académico
 
 Se incluyen **los 30 RF (RF-01 a RF-30), los 18 CU (CU-01 a CU-18) y los 18 RNF vigentes**, más los parámetros de calidad acordados. Una prioridad «Media» no significa opcional.
 
@@ -16,11 +16,11 @@ Se incluyen **los 30 RF (RF-01 a RF-30), los 18 CU (CU-01 a CU-18) y los 18 RNF 
 
 La consigna requiere código fuente funcional de **Web (frontend y backend) y Mobile**, repositorio GitHub accesible al docente, `README.md` principal (descripción, instalación, ejecución local, variables de entorno, arquitectura y librerías), README específico de Mobile (incluidas instrucciones de instalación), estructura por capas, validación de entradas y protección de secretos; además, **informe técnico PDF/DOCX** con avance, decisiones tecnológicas, cambios respecto del diseño y responsabilidades individuales. El diagrama de arquitectura actualizado es opcional, pero recomendado.
 
-El **12/11/2026** es un objetivo interno. El desarrollo se realizará por incrementos; **un avance parcial no se declarará MVP académico completo**. Si faltan RF para esa fecha, documentar la cobertura real y consultar al profesor sobre la aceptación de una entrega parcial.
+La evaluación requiere documentar la cobertura real de los requisitos. La aceptación de una entrega parcial debe consultarse al docente y permanece pendiente de confirmación.
 
-El equipo incorpora al nuevo corte del segundo parcial el **código de barras opcional de producto y su lectura en Ventas Web**, conforme a §§6.2–6.3 y §14. Esta ampliación no incorpora lectura Mobile ni sustituye requisitos pendientes del MVP. La aprobación del equipo no acredita implementación, ensayo ni aceptación docente.
+El alcance incluye el **código de barras opcional de producto y su lectura en Ventas Web**, conforme a las secciones 4.2 y 4.3. Esta ampliación se limita a Web y conserva los demás requisitos del sistema; su inclusión en el alcance no sustituye la evidencia de implementación, ensayo ni aceptación académica.
 
-## 4. Actores, canales y permisos
+## 2. Actores, canales y permisos
 
 | Actor | Web | Mobile |
 |---|---|---|
@@ -30,7 +30,7 @@ El equipo incorpora al nuevo corte del segundo parcial el **código de barras op
 
 **Sistemas externos:** Mercado Pago y POS intervienen en cobros; ARCA, en facturas y NC. Web/Mobile son canales, no actores. Las consultas no ejecutan cobros, recuperaciones externas ni cambios. Toda autorización real se aplica en backend por identidad, cuenta activa, rol, operación, registro y canal (RF-02).
 
-## 5. Información que el sistema debe conservar
+## 3. Información que el sistema debe conservar
 
 Conceptos de dominio, **no nombres obligatorios de tablas o clases**:
 
@@ -45,9 +45,9 @@ Conceptos de dominio, **no nombres obligatorios de tablas o clases**:
 
 Conservar vínculos y datos históricos aun si cambian el catálogo o las cuentas; prohibir borrados que destruyan la historia.
 
-## 6. Reglas funcionales verificables
+## 4. Reglas funcionales verificables
 
-### 6.1 Acceso y Cajeros — RF-01 a RF-03; CU-01, CU-02
+### 4.1 Acceso y Cajeros — RF-01 a RF-03; CU-01, CU-02
 
 - Inicio de sesión mediante **nombre de usuario único dentro de la instalación** y contraseña. Sin correo obligatorio, autorregistro ni recuperación por email.
 - La cuenta inicial del Administrador se prepara al configurar el sistema, fuera del mantenimiento de usuarios. No se usa una contraseña pública predeterminada.
@@ -55,7 +55,7 @@ Conservar vínculos y datos históricos aun si cambian el catálogo o las cuenta
 - El restablecimiento de contraseña de un Cajero invalida **todas** sus sesiones Web y Mobile; el cierre de sesión y la desactivación impiden nuevas solicitudes protegidas con sesiones anteriores.
 - Guardar solo hashes seguros; nunca revelar contraseñas, tokens o secretos.
 
-### 6.2 Productos y stock — RF-04 a RF-08; CU-03 a CU-06
+### 4.2 Productos y stock — RF-04 a RF-08; CU-03 a CU-06
 
 - Alta de producto con precio positivo, mínimo entero ≥ 0 y saldo cero. El saldo no se edita desde el catálogo.
 - Cada producto puede tener **un código de barras opcional**, único entre todos los productos, incluidos los inactivos, e independiente del código interno. Los productos existentes siguen siendo válidos sin él. No reemplaza la identidad del producto ni sus vínculos históricos.
@@ -66,7 +66,7 @@ Conservar vínculos y datos históricos aun si cambian el catálogo o las cuenta
 - Un producto inactivo no participa en nuevas ventas, pero conserva historia y stock; una restitución no lo reactiva.
 - Administrador consulta catálogo completo; Cajero solo productos activos. **Bajo stock:** solo productos **ACTIVOS** con saldo **actual ≤ mínimo**, no un cálculo histórico ni una alerta.
 
-### 6.3 Preparación, cobro y confirmación — RF-09 a RF-16; CU-07 a CU-09
+### 4.3 Preparación, cobro y confirmación — RF-09 a RF-16; CU-07 a CU-09
 
 - Venta con al menos un producto activo, cantidades enteras positivas, subtotal y total sin descuentos comerciales. Acumular cantidades repetidas del mismo producto para validar stock.
 - En **Ventas Web**, al preparar un detalle editable autorizado, ingresar el código de barras manualmente o mediante un lector USB que emula teclado y finalizar con **Enter** agrega **una unidad** del producto identificado. Lecturas intencionales repetidas acumulan cantidades del mismo producto, también si ya se agregó por selección manual; esta selección se conserva. La búsqueda utiliza únicamente el código de barras exacto, sin confundirlo con el código interno.
@@ -82,7 +82,7 @@ Conservar vínculos y datos históricos aun si cambian el catálogo o las cuenta
 - Estados de Venta: `PENDIENTE`, `CONFIRMADA`, `CANCELADA` (nunca confirmada) y `ANULADA` (antes confirmada, cierre total completado). Estado fiscal separado: `PENDIENTE`, `AUTORIZADO`, `RECHAZADO`.
 - Administrador y Cajero consultan **todas** las ventas, sus detalles, pagos, regularizaciones e información fiscal, pero la consulta no concede facultad de gestión sobre ventas ajenas.
 
-### 6.4 Pago aprobado sin venta confirmada — RF-14, RF-15, RF-17, RF-18; CU-08, CU-10, CU-11
+### 4.4 Pago aprobado sin venta confirmada — RF-14, RF-15, RF-17, RF-18; CU-08, CU-10, CU-11
 
 - Si el cobro está `APROBADO` pero no se consolida, conservar **Venta `PENDIENTE` / Pago `APROBADO`** y motivo; no registrar movimiento VENTA, pago nuevo, stock negativo, rechazo ficticio ni borrado.
 - **Solo el Administrador** resuelve: (a) revalida condiciones **reales** y confirma una sola vez, sin cambiar el detalle asociado al cobro; o (b) registra devolución total ya realizada externamente y cancela.
@@ -91,7 +91,7 @@ Conservar vínculos y datos históricos aun si cambian el catálogo o las cuenta
 - Cajero puede recuperar resultados inciertos de cobros **propios**, pero no resolver la excepción administrativa ya establecida.
 - La cancelación ordinaria de una venta **nunca confirmada** y sin cobro/incertidumbre o con rechazo/cancelación definitivos está disponible al responsable de su operación; si hay incertidumbre debe recuperarse antes. Cancelar conserva historia y no restituye stock.
 
-### 6.5 Devoluciones monetarias externas — RF-18; CU-11
+### 4.5 Devoluciones monetarias externas — RF-18; CU-11
 
 - Solo el Administrador registra una **devolución total efectivamente realizada fuera de SGCI**, por el medio de origen. No ejecuta el reembolso desde SGCI ni registra intenciones como hechos cumplidos.
 - Conservar venta y cobro original, fecha de devolución, importe total, motivo, Administrador responsable, fecha/hora del registro y **confirmación explícita** de que el dinero ya se devolvió.
@@ -101,7 +101,7 @@ Conservar vínculos y datos históricos aun si cambian el catálogo o las cuenta
 - **Si Venta está `PENDIENTE` y ya tiene una devolución total registrada**, queda **definitivamente prohibido confirmarla**, aunque luego haya stock; solo el Administrador podrá completar el cierre como `CANCELADA` (CU-10). Si Venta está `CONFIRMADA`, la devolución no la cambia de estado y se debe completar la anulación con las condiciones fiscales aplicables (CU-12).
 - Registrar una devolución y confirmar una venta son operaciones **mutuamente excluyentes** a nivel de persistencia bajo concurrencia; verificar el estado y la existencia de regularización de manera atómica para impedir resultados incompatibles.
 
-### 6.6 Anulación total — RF-19, RF-24; CU-12
+### 4.6 Anulación total — RF-19, RF-24; CU-12
 
 - Solo Administrador, sobre venta `CONFIRMADA` y no `ANULADA`. Verificar la regularización monetaria necesaria y la situación fiscal.
 - Toda factura autorizada que se anule exige NC **total** autorizada del mismo tipo A/B, vinculada al original. La ausencia/rechazo de factura no permite omitir la obligación fiscal pendiente.
@@ -109,7 +109,7 @@ Conservar vínculos y datos históricos aun si cambian el catálogo o las cuenta
 - Mientras falte una condición o exista incertidumbre monetaria/fiscal, conservar Venta `CONFIRMADA` y no restituir anticipadamente.
 - Al cerrar, aplicar una sola transacción local: Venta `ANULADA`, restitución de cantidades históricas y movimientos ANULACION. Conservar pago, comprobantes, regularizaciones y responsables; un producto inactivo sigue inactivo.
 
-### 6.7 Fiscalidad — RF-20 a RF-25; CU-13 a CU-15
+### 4.7 Fiscalidad — RF-20 a RF-25; CU-13 a CU-15
 
 - Un emisor Responsable Inscripto; **Factura A/B** en toda venta confirmada y **NC A/B total** para anulación fiscal correspondiente. No crear clientes comerciales reutilizables ni otros regímenes o tipos de comprobante.
 - **Precios finales con IVA incluido:** escenario inicial admitido de productos **gravados al 21%**. El cobro se basa en el precio final; al solicitar Factura A/B, calcular y conservar el desglose entre base imponible e IVA conforme a las reglas fiscales aplicables **sin alterar el total comercial/cobrado**. La asignación de importes por renglón/comprobante, precisión decimal, redondeos, selección A/B y validaciones del proveedor deben definirse y probarse contra **WSFEv1/homologación** antes de cerrar los criterios fiscales. No asumir que el cálculo ilustrativo basta para todas las facturas.
@@ -118,21 +118,21 @@ Conservar vínculos y datos históricos aun si cambian el catálogo o las cuenta
 - Conservar estados fiscales `PENDIENTE`, `AUTORIZADO`, `RECHAZADO` **por cada solicitud de factura o NC**, con sus referencias/autorizaciones e historial conocidos. Recuperar emisión incierta antes de reenviar; evitar comprobantes equivalentes duplicados.
 - Un error fiscal **no revierte** una venta confirmada ni su stock. Factura/NC no cambia stock ni completa por sí sola la anulación.
 
-### 6.8 Gastos y resumen — RF-26 a RF-29; CU-16 a CU-18
+### 4.8 Gastos y resumen — RF-26 a RF-29; CU-16 a CU-18
 
 - Solo Administrador registra gastos con fecha, concepto e importe positivo, sin categorías ni contabilidad. Para corregir: baja lógica y eventual nueva carga; preservar original y responsables, sin contar ambos en el total.
 - Consultar gastos vigentes y dados de baja por fechas válidas; no editar importes históricos.
 - Resumen por días completos en la zona horaria aprobada: **total y cantidad de ventas que siguen `CONFIRMADA` por fecha de confirmación**, gastos vigentes por su fecha y diferencia **ventas − gastos**. Excluir pendientes, canceladas, anuladas y gastos dados de baja; no denominar la diferencia «ganancia».
 - Una NC no suma ventas/gastos; una devolución monetaria no quita la venta del resumen hasta el cierre como `ANULADA`. El acceso a bajo stock muestra siempre el saldo **actual**.
 
-### 6.9 Mobile — RF-30; CU-01, CU-04, CU-09, CU-17, CU-18
+### 4.9 Mobile — RF-30; CU-01, CU-04, CU-09, CU-17, CU-18
 
 - React Native + Expo con la misma autenticación, API y datos persistidos que Web.
 - Ambos roles consultan productos permitidos, stock, todas las ventas, detalle y fiscalidad almacenada; Administrador también bajo stock, gastos y resumen.
 - **Sin escritura** comercial/administrativa, cobro, emisión, recuperación de terceros, regularización, ajustes ni cambios de configuración. Sin base comercial independiente ni funcionalidad offline de escritura; cada nueva consulta obtiene datos actualizados registrados, sin exigencia de tiempo real.
 - La ampliación de códigos de barras es Web: **no agrega lectura de códigos en Mobile** ni altera sus consultas y permisos vigentes.
 
-## 7. Trazabilidad RF → CU
+## 5. Trazabilidad RF → CU
 
 | RF | Tema | CU |
 |---|---|---|
@@ -169,9 +169,9 @@ Conservar vínculos y datos históricos aun si cambian el catálogo o las cuenta
 
 Los criterios completos de aceptación se interpretan conforme a **RF v3.1 y CU v2.1**, no solo desde esta tabla. Para los RNF se preservan los IDs **RNF-01 a RNF-18** y sus criterios originales; los parámetros ratificados del Parcial 1 se especifican a continuación.
 
-La ampliación aprobada en §14 se vincula a **RF-04 / CU-03** (mantenimiento), **RF-05 / CU-04** (identificación y consulta) y **RF-09 / CU-07** (preparación). **RF-02** conserva permisos; **RF-10, RF-11 y RF-15** conservan cobro y stock, y **RF-30** conserva Mobile de consulta. No se renumeran ni crean RF/RNF/CU; tampoco se atribuye esta ampliación al texto de las fuentes originales.
+La ampliación de códigos de barras descrita en las secciones 4.2 y 4.3 se vincula a **RF-04 / CU-03** (mantenimiento), **RF-05 / CU-04** (identificación y consulta) y **RF-09 / CU-07** (preparación). **RF-02** conserva permisos; **RF-10, RF-11 y RF-15** conservan cobro y stock, y **RF-30** conserva Mobile de consulta. No se renumeran ni crean RF/RNF/CU; tampoco se atribuye esta ampliación al texto de las fuentes originales.
 
-## 8. Calidad y pruebas de aceptación
+## 6. Calidad y pruebas de aceptación
 
 | ID | Restricción de calidad |
 |---|---|
@@ -205,7 +205,7 @@ La ampliación aprobada en §14 se vincula a **RF-04 / CU-03** (mantenimiento), 
 
 **Escenarios críticos de prueba:** sesiones cerradas/vencidas/revocadas; acceso indebido; producto inactivo; cantidades inválidas; venta concurrente del último stock; **cambio de stock antes de confirmar conteo**; **cambio de precio antes de iniciar cobro y aceptación del nuevo total**; **rechazo definitivo seguido de cancelación y nueva venta**; pago repetido/tardío/incierto; recuperación que consolida y excepción administrativa ya establecida; pago aprobado no consolidado; **carrera entre devolución y confirmación**; devolución registrada que bloquea confirmación posterior; factura/NC pendiente o rechazada, cada una con estado propio; **factura pendiente/rechazada → autorización → NC total → anulación**; **precios finales con IVA 21% y desglose fiscal sin alterar el total**; anulación con restitución única; historial inmutable; baja de gasto sin doble conteo; Mobile sin escrituras. No afirmar pruebas hasta ejecutarlas.
 
-## 9. Arquitectura y límites técnicos
+## 7. Arquitectura y límites técnicos
 
 - **Web:** React + Vite.
 - **Backend compartido:** Node.js + Express, API REST; autoridad de reglas comerciales, autorización, transacciones e integración.
@@ -213,7 +213,7 @@ La ampliación aprobada en §14 se vincula a **RF-04 / CU-03** (mantenimiento), 
 - **Mobile:** React Native + Expo, consumiendo la misma API.
 - **Integraciones:** adaptadores aislados para Mercado Pago, POS y ARCA, sin duplicar reglas en clientes.
 
-## 10. Integraciones candidatas y validaciones abiertas
+## 8. Integraciones candidatas y validaciones abiertas
 
 | Integración | Candidata acordada | Validación pendiente |
 |---|---|---|
@@ -221,7 +221,7 @@ La ampliación aprobada en §14 se vincula a **RF-04 / CU-03** (mantenimiento), 
 | **POS** | Mercado Pago Point con terminal virtual oficial | Contrato y viabilidad sin terminal física; comprobar que la demostración satisface la obligación académica de integración POS. |
 | **ARCA** | WSAA + WSFEv1 en homologación | Credenciales/certificados, emisor de prueba apto para Factura A/B y NC total, reglas de tipo/identificación, consulta de autorización, recuperación e idempotencia. |
 
-Ninguna alternativa está técnicamente validada. No declarar «integración implementada» por una simulación propia. Ante imposibilidad técnica o incompatibilidad fiscal material, **detener la funcionalidad afectada y solicitar decisión del equipo** antes de sustituirla o alterar el RF. No utilizar la condición tributaria personal de un integrante para cambiar el emisor académico Responsable Inscripto.
+Las alternativas de esta tabla requieren validación técnica contra los servicios oficiales; una simulación propia no acredita la integración. Una imposibilidad técnica o incompatibilidad fiscal material exige detener la funcionalidad afectada y obtener una decisión explícita sobre el alcance antes de sustituirla o alterar el RF. El emisor académico debe conservar la condición de Responsable Inscripto, con independencia de la situación tributaria personal de los integrantes.
 
 Quedan por comprobar contratos, campos, códigos, límites, timeouts y recuperación concretos; **factibilidad y aceptación docente del escenario tributario limitado a IVA 21%**; determinación A/B por condición fiscal del receptor, datos requeridos de emisor/receptor, punto de venta y numeración fiscal, **desglose/redondeo e importes exactos** según ARCA; custodia de credenciales/ambientes; infraestructura de entrega; decisiones visuales Mobile. Son pendientes técnicos o de validación académica, **no permisos para omitir RF**.
 
