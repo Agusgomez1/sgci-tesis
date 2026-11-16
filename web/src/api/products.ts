@@ -55,6 +55,19 @@ export function productInput(fields: { code: string; name: string; description: 
     barcode: fields.barcode === '' ? null : fields.barcode, ...(expectedBarcodeVersion === undefined ? {} : { expectedBarcodeVersion }) };
 }
 function url(path: string) { return `${readSessionBase(import.meta.env.VITE_API_BASE_URL, window.location.origin)}/products${path}`; }
+export function parseBarcodeProduct(value: unknown, barcode: string): Product | null {
+  const product = parseProduct((value as { product?: unknown } | null)?.product);
+  return product?.active && product.barcode === barcode && validBarcode(barcode) ? product : null;
+}
+export async function lookupBarcode(barcode: string, signal: AbortSignal): Promise<ProductResult<Product>> {
+  if (!validBarcode(barcode)) return { kind: 'http-error', status: 400 };
+  const result = await requestJson(url(`/by-barcode?barcode=${encodeURIComponent(barcode)}`), {
+    credentials: 'same-origin', errorCodes: ['PRODUCT_BARCODE_UNAVAILABLE', 'PRODUCT_BARCODE_AMBIGUOUS'],
+  }, { signal });
+  if (result.kind !== 'data') return result;
+  const value = parseBarcodeProduct(result.value, barcode);
+  return value ? { kind: 'data', value } : { kind: 'invalid-response' };
+}
 export async function listProducts(after: string | null, signal: AbortSignal): Promise<ProductResult<ProductPage>> {
   const result = await requestJson(url(after ? `?after=${encodeURIComponent(after)}` : ''), { credentials: 'same-origin' }, { signal });
   if (result.kind !== 'data') return result;

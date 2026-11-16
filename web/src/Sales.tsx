@@ -1,6 +1,8 @@
 import { RefundFacts, RefundForm } from './SaleRefund.tsx';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { displayPrice, listProducts } from './api/products.ts';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { displayPrice, listProducts, lookupBarcode } from './api/products.ts';
+import { SaleDraft } from './sale-draft.ts';
+import type { DraftLine } from './sale-draft.ts';
 import type { ProductResult } from './api/products.ts';
 import { listSales, quantityInput, requestSale } from './api/sales.ts';
 import type { Sale, SaleFilter, SaleItem, SaleLine, SaleSummary } from './api/sales.ts';
@@ -66,21 +68,49 @@ function SalesList({ store }: { store: SessionStore }) {
         <button className="secondary" disabled={loading || !page.next} onClick={() => setQuery({ ...query, after: page.next })}>Siguiente página</button></div></>}
   </section>;
 }
-interface DraftLine extends SaleItem { code: string; name: string }
 function SaleEditor({ store, initial, busy, onSave, onDismiss }: { store: SessionStore; initial: DraftLine[]; busy: boolean; onSave: (items: SaleItem[]) => void; onDismiss?: () => void }) {
-  const [lines, setLines] = useState(initial); const [after, setAfter] = useState<string | null>(null); const [productId, setProductId] = useState('');
+  const [draft] = useState(() => {
+    const route = window.location.hash; const session = store.getSnapshot();
+    return new SaleDraft(initial, lookupBarcode, () => {
+      const current = store.getSnapshot();
+      return window.location.hash === route && session.kind === 'authenticated' && current.kind === 'authenticated' && current.user.userId === session.user.userId;
+    }, () => store.suspend());
+  });
+  const { lines, pending, errors } = useSyncExternalStore(draft.subscribe, draft.getSnapshot);
+  useEffect(() => {
+    const unsubscribe = store.subscribe(() => { if (store.getSnapshot().kind !== 'authenticated') draft.cancelPending(); });
+    return () => { unsubscribe(); draft.cancelPending(); };
+  }, [draft, store]);
+  const [barcode, setBarcode] = useState('');
+  const [after, setAfter] = useState<string | null>(null); const [productId, setProductId] = useState('');
   const [quantity, setQuantity] = useState('1'); const [message, setMessage] = useState('');
   const load = useCallback((signal: AbortSignal) => listProducts(after, signal), [after]);
   const { value: page, loading, error, refresh } = useRead(load, store);
   function add() {
     const product = page?.products.find(p => p.id === productId && p.active); const count = quantityInput(quantity);
-    const existing = lines.find(l => l.productId === productId); const accumulated = (existing?.quantity ?? 0) + (count ?? 0);
-    if (!product || !count || accumulated > 2147483647) { setMessage('Elegí un producto activo y una cantidad entera positiva dentro del límite de unidades.'); return; }
-    setLines(existing ? lines.map(l => l === existing ? { ...l, quantity: accumulated } : l) : [...lines, { productId, code: product.code, name: product.name, quantity: count }]);
+    if (busy) return;
+    if (!product || !count || !draft.add(product, count)) { setMessage('Elegí un producto activo y una cantidad entera positiva dentro del límite de unidades.'); return; }
     setMessage(''); setQuantity('1');
   }
   return <section className="product-panel"><h2>Detalle a preparar</h2><p>Agregar un producto repetido acumula sus unidades. La preparación valida precios y stock; no reserva ni descuenta existencias.</p>
     <fieldset className="sale-editor" disabled={busy}>
+      <div className="product-form">
+        <label htmlFor="sale-barcode">Código de barras</label>
+        <input id="sale-barcode" type="text" autoComplete="off" spellCheck={false} value={barcode}
+          aria-describedby="sale-barcode-help" onChange={e => setBarcode(e.target.value)} onKeyDown={e => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault(); e.stopPropagation();
+            if (busy || e.repeat || e.nativeEvent.isComposing) return;
+            const value = e.currentTarget.value;
+            e.currentTarget.value = ''; setBarcode(''); void draft.scan(value);
+          }} />
+        <p id="sale-barcode-help">Ubicá el foco aquí y escribí o leé el código con un lector en modo teclado. Enter agrega una unidad. Se conservan ceros y mayúsculas/minúsculas.</p>
+      </div>
+      {pending > 0 && <p role="status">Lecturas pendientes: {pending}. Esperá los resultados antes de guardar o quitar productos.</p>}
+      {errors.length > 0 && <div className="session-message" role="alert"><p>Lecturas sin agregar: {errors.length}. Revisá los errores y el detalle antes de continuar.</p>
+        <ul>{errors.map(error => <li key={error.id}>{error.barcode && <><code>{error.barcode}</code>: </>}{error.message}</li>)}</ul>
+        <button type="button" className="secondary" disabled={pending > 0} onClick={draft.acknowledgeErrors}>Revisé los errores; continuar</button>
+      </div>}
       <div className="product-form"><label htmlFor="sale-product">Producto</label><select id="sale-product" value={productId} onChange={e => setProductId(e.target.value)}>
         <option value="">Seleccionar producto de esta página</option>{page?.products.filter(p => p.active).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name} · {displayPrice(p.price)} · {p.stock} unidades</option>)}</select>
         <label htmlFor="sale-quantity">Cantidad a agregar</label><input id="sale-quantity" inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value)} />
@@ -91,9 +121,12 @@ function SaleEditor({ store, initial, busy, onSave, onDismiss }: { store: Sessio
         <button className="secondary" disabled={loading || !after} onClick={() => { setAfter(null); setProductId(''); }}>Primeros productos</button>
         <button className="secondary" disabled={loading || !page?.next} onClick={() => { setAfter(page!.next); setProductId(''); }}>Más productos</button></div>
       {lines.length > 0 && <div className="table-scroll"><table className="product-table"><thead><tr><th>Producto</th><th>Cantidad</th><th>Acción</th></tr></thead>
-        <tbody>{lines.map(l => <tr key={l.productId}><td>{l.code} · {l.name}</td><td>{l.quantity} unidades</td><td><button className="secondary" aria-label={`Quitar ${l.code}`} onClick={() => setLines(lines.filter(other => other !== l))}>Quitar</button></td></tr>)}</tbody></table></div>}
+        <tbody>{lines.map(l => <tr key={l.productId}><td>{l.code} · {l.name}</td><td>{l.quantity} unidades</td><td><button className="secondary" disabled={pending > 0} aria-label={`Quitar ${l.code}`} onClick={() => draft.remove(l.productId)}>Quitar</button></td></tr>)}</tbody></table></div>}
       {message && <p role="alert" className="session-message">{message}</p>}
-      <div className="product-toolbar"><button disabled={!lines.length} onClick={() => onSave(lines.map(({ productId: id, quantity: count }) => ({ productId: id, quantity: count })))}>Guardar y revisar detalle</button>
+      {barcode !== '' && <p>Hay un código sin enviar. Presioná Enter para consultarlo o vaciá el campo antes de guardar.</p>}
+      <div className="product-toolbar"><button disabled={!lines.length || pending > 0 || errors.length > 0 || barcode !== ''} onClick={() => {
+        const items = draft.items(); if (!busy && barcode === '' && items) onSave(items);
+      }}>Guardar y revisar detalle</button>
         {onDismiss && <button className="secondary" onClick={onDismiss}>Descartar edición</button>}</div>
     </fieldset>
   </section>;
