@@ -1,0 +1,45 @@
+{
+  "name": "@sgci/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0 <25",
+    "npm": ">=11 <12"
+  },
+  "packageManager": "npm@11.12.1",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "build": "expo export --platform android",
+    "test": "node --test tests/*.test.ts",
+    "test:android": "python tests/android.py",
+    "test:android:products": "python tests/products_android.py",
+    "test:android:sales": "python tests/sales_android.py",
+    "test:android:administration": "python tests/administration_android.py",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "expo": "58.0.23",
+    "expo-secure-store": "58.0.2",
+    "expo-status-bar": "58.0.4",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "5.11.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.13.2",
+    "@types/react": "19.3.0",
+    "eslint": "10.14.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.1"
+  },
+  "overrides": {
+    "minimatch": "11.0.1",
+    "glob": "14.0.4"
+  }
+}
