@@ -4,7 +4,7 @@ Proyecto académico de **Escuela Da Vinci**, desarrollado para **Seminario Final
 
 SGCI centraliza la gestión de productos, existencias, ventas en efectivo y gastos de un comercio. Permite operar desde una aplicación Web y consultar la misma información desde Android, con acceso según los roles Administrador y Cajero. Su arquitectura combina Web con React y Vite, Android con React Native y Expo, una API REST con Node.js y Express, y persistencia en PostgreSQL. El backend aplica las reglas comerciales y los permisos de ambos clientes.
 
-## Alcance y entregables
+## Aplicaciones y funcionalidades
 
 ### Funcionalidades Web
 
