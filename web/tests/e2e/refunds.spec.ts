@@ -39,6 +39,14 @@ async function openRefund(page: Page) {
 async function record(page: Page) {
   await page.getByLabel(/^Declaro que el total de/).check(); await page.getByRole('button', { name: 'Registrar devolución realizada', exact: true }).click();
 }
+async function recordAndWait(page: Page, id: string) {
+  const responsePromise = page.waitForResponse(response =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/sales/${id}/refund`);
+  await record(page);
+  const response = await responsePromise;
+  expect(response.status()).toBe(200);
+  expect(await response.finished()).toBeNull();
+}
 async function openClose(page: Page) { await page.getByRole('button', { name: 'Cerrar pendiente devuelta', exact: true }).click(); }
 async function close(page: Page) {
   await page.getByLabel(/^Confirmo cerrar esta pendiente/).check(); await page.getByRole('button', { name: 'Confirmar cierre por devolución', exact: true }).click();
@@ -92,7 +100,7 @@ for (const action of ['refund','cancel-refunded']) test(`respuesta perdida tras 
   expect((await read(page, id)).payment.state).toBe('APROBADO'); expect(await stock(page)).toBe(0);
 });
 test('corte antes del cierre conserva devolución y pendiente; reconsulta permite cierre posterior', async ({ page, credentials }) => {
-  await login(page, credentials.password); const id = await prepare(page); await openRefund(page); await record(page);
+  await login(page, credentials.password); const id = await prepare(page); await openRefund(page); await recordAndWait(page, id);
   const before = await read(page, id); await openClose(page); const endpoint = `**/api/sales/${id}/cancel-refunded`;
   await page.route(endpoint, route => route.abort('failed')); await close(page); await expect(page.getByText(/^Resultado sin confirmar/)).toBeVisible();
   expect(await read(page, id)).toEqual(before); await page.unroute(endpoint); await page.reload();
@@ -108,7 +116,7 @@ test('dos formularios de Administrador registran una sola devolución y un cierr
   expect((await read(second, id)).refund).toEqual(before.refund); expect(await read(second, id)).toEqual(await read(page, id));
 });
 test('Cajero consulta la devolución pero no puede registrarla ni cerrar por UI o petición directa', async ({ page, browser, credentials }) => {
-  await login(page, credentials.password); const id = await prepare(page); await openRefund(page); await record(page); const before = await read(page, id);
+  await login(page, credentials.password); const id = await prepare(page); await openRefund(page); await recordAndWait(page, id); const before = await read(page, id);
   const context = await browser.newContext({ baseURL: 'http://127.0.0.1:5179' });
   try {
     const cashier = await context.newPage(); await login(cashier, credentials.password, 'e2e.cajero'); await cashier.goto(`/#/ventas/${id}`);
