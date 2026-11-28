@@ -33,7 +33,9 @@ Firma RSA3072 v2/v3, alineacion 16 KiB, bundle y URL HTTPS real verificados.
 SHA-256: f3318938cddbf79d2b93a13f46f1d4041c59815fe321c2c9378d1e81b3b4f9e0
 Sin secretos conocidos, CA privada, archivos de entorno, debuggable ni trafico HTTP claro.
 Prueba fisica PENDIENTE: sin dispositivo ADB conectado. API Mobile no equivale a instalacion.
-La Release privada aun no esta publicada; no se acredita descarga ni acceso docente.
+Release privada publicada: https://github.com/Agusgomez1/sgci-tesis/releases/tag/academico-remoto-20261128
+Tag sobre e2499a2e244243ed6c72175a2c53841a0c173444 (PR docente #5 integrado).
+Descarga autenticada del APK verificada con el SHA-256 anterior. Acceso docente no acreditado.
 
 Este resumen excluye credenciales, endpoints privados de base, claves, tokens, dumps y logs sensibles.
 Los resultados historicos de Calidad y del 27/11 no se reescriben ni se atribuyen a este despliegue.

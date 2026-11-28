@@ -15,7 +15,7 @@ Archivo: `sgci-academico-arm64.apk`, paquete `ar.edu.davinci.sgci.academico`, ve
 SHA-256:
 `f3318938cddbf79d2b93a13f46f1d4041c59815fe321c2c9378d1e81b3b4f9e0`
 
-La Release privada del [repositorio docente](https://github.com/Agusgomez1/sgci-tesis) queda **en borrador** hasta aprobar e integrar la transferencia. No hay todavía un enlace de descarga publicado y verificado. El ZIP preparado contiene el APK; el código fuente no versiona el binario. Después de publicar la Release se debe probar la descarga autenticada y completar PL03 con el enlace real.
+[Descargar APK ARM64](https://github.com/Agusgomez1/sgci-tesis/releases/download/academico-remoto-20261128/sgci-academico-arm64.apk) desde la [Release privada academico-remoto-20261128](https://github.com/Agusgomez1/sgci-tesis/releases/tag/academico-remoto-20261128), publicada sobre el commit docente integrado `e2499a2e244243ed6c72175a2c53841a0c173444`. Iniciar sesión en GitHub con una cuenta autorizada. La descarga autenticada del equipo conserva el SHA-256 indicado; no acredita el acceso individual del profesor. PL03 contiene el enlace definitivo. El ZIP incluye el mismo APK y el código fuente no versiona el binario.
 
 1. Transferir el APK firmado al teléfono por USB o un canal privado y verificar su SHA-256.
 2. Autorizar personalmente la instalación desde esa fuente y abrir SGCI Académico. No requiere Metro ni `adb reverse`.
