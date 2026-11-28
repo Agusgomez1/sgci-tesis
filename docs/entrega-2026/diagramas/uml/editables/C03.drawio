@@ -1,0 +1,206 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<mxfile host="app.diagrams.net" version="32.7.7" type="device">
+  <diagram id="C03" name="Cobros, devoluciones y gastos">
+    <mxGraphModel dx="1500" dy="1000" grid="1" gridSize="10" page="1" pageScale="1" pageWidth="1500" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="2" value="" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=0;fontColor=#172F3F;fillColor=#FFFFFF;strokeColor=none;strokeWidth=1.4;spacing=0;locked=1;connectable=0;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="1500" height="1000" as="geometry"/>
+        </mxCell>
+        <mxCell id="3" value="SGCI   /   ANÁLISIS Y DISEÑO DE SISTEMAS" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=15;fontStyle=1;fontColor=#24617B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="18" width="970" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="4" value="UML  /  DOMINIO    /    C03" style="shape=rectangle;html=0;whiteSpace=nowrap;align=right;verticalAlign=middle;fontFamily=Arial;fontSize=15;fontStyle=1;fontColor=#24617B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="1040" y="18" width="420" height="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="5" value="Cobros, devoluciones y gastos" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=35;fontStyle=1;fontColor=#19374B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="49" width="1420" height="52" as="geometry"/>
+        </mxCell>
+        <mxCell id="6" value="Modelo conceptual · Asociaciones de negocio; los rangos acompañan al extremo al que se aplican." style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=0;fontColor=#4F6A78;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="103" width="1420" height="34" as="geometry"/>
+        </mxCell>
+        <mxCell id="7" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=0;strokeColor=#A5B8C0;strokeWidth=1;startArrow=none;endArrow=none;startSize=12;endSize=12;dashed=0;startFill=0;endFill=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="40" y="146" as="sourcePoint"/>
+            <mxPoint x="1460" y="146" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="8" edge="1" parent="1" style="edgeStyle=none;rounded=0;html=0;strokeColor=#A5B8C0;strokeWidth=1;startArrow=none;endArrow=none;startSize=12;endSize=12;dashed=0;startFill=0;endFill=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="40" y="927" as="sourcePoint"/>
+            <mxPoint x="1460" y="927" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="9" value="El registro del reintegro preserva el resultado histórico del pago. Cada gasto conserva responsable y fecha." style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="936" width="1420" height="26" as="geometry"/>
+        </mxCell>
+        <mxCell id="10" value="Corte 79c83e87  ·  Casos de uso del corte · backend/src/{auth,stock,sales,payments,expenses} · migraciones 0001–0022" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#4F6A78;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="969" width="1410" height="20" as="geometry"/>
+        </mxCell>
+        <mxCell id="11" value="" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=0;fontColor=#172F3F;fillColor=#FFFFFF;strokeColor=#545E87;strokeWidth=1.4;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="49" y="182" width="475" height="203" as="geometry"/>
+        </mxCell>
+        <mxCell id="12" value="" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=0;fontColor=#172F3F;fillColor=#EDEFF7;strokeColor=none;strokeWidth=1.4;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="50" y="183" width="473" height="52" as="geometry"/>
+        </mxCell>
+        <mxCell id="13" value="«concepto del dominio»" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=14;fontStyle=1;fontColor=#545E87;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="63" y="185" width="447" height="19" as="geometry"/>
+        </mxCell>
+        <mxCell id="14" value="Venta" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=22;fontStyle=1;fontColor=#19374B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="57" y="204" width="459" height="29" as="geometry"/>
+        </mxCell>
+        <mxCell id="15" value="estado: EstadoVenta" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="62" y="243" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="16" value="moneda: ARS" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="62" y="266" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="17" value="creación: instante" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="62" y="289" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="18" value="" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=0;fontColor=#172F3F;fillColor=#FFFFFF;strokeColor=#545E87;strokeWidth=1.4;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="976" y="182" width="475" height="203" as="geometry"/>
+        </mxCell>
+        <mxCell id="19" value="" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=0;fontColor=#172F3F;fillColor=#EDEFF7;strokeColor=none;strokeWidth=1.4;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="977" y="183" width="473" height="52" as="geometry"/>
+        </mxCell>
+        <mxCell id="20" value="«concepto del dominio»" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=14;fontStyle=1;fontColor=#545E87;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="990" y="185" width="447" height="19" as="geometry"/>
+        </mxCell>
+        <mxCell id="21" value="Pago" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=22;fontStyle=1;fontColor=#19374B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="984" y="204" width="459" height="29" as="geometry"/>
+        </mxCell>
+        <mxCell id="22" value="medio: MedioPago" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="989" y="243" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="23" value="importe: ARS" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="989" y="266" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="24" value="estado: EstadoPago" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="989" y="289" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="25" edge="1" parent="1" source="11" target="18" style="edgeStyle=none;rounded=0;html=0;strokeColor=#545E87;strokeWidth=2;startArrow=none;endArrow=none;startSize=12;endSize=12;dashed=0;startFill=0;endFill=1;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="26" value="fija" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=19;fontStyle=0;fontColor=#19374B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="539" y="220" width="420" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="27" value="1" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=1;fontColor=#24617B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="545" y="294" width="110" height="27" as="geometry"/>
+        </mxCell>
+        <mxCell id="28" value="0..1" style="shape=rectangle;html=0;whiteSpace=nowrap;align=right;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=1;fontColor=#24617B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="294" width="114" height="27" as="geometry"/>
+        </mxCell>
+        <mxCell id="29" value="" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=0;fontColor=#172F3F;fillColor=#FFFFFF;strokeColor=#545E87;strokeWidth=1.4;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="49" y="426" width="475" height="203" as="geometry"/>
+        </mxCell>
+        <mxCell id="30" value="" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=0;fontColor=#172F3F;fillColor=#EDEFF7;strokeColor=none;strokeWidth=1.4;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="50" y="427" width="473" height="52" as="geometry"/>
+        </mxCell>
+        <mxCell id="31" value="«concepto del dominio»" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=14;fontStyle=1;fontColor=#545E87;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="63" y="429" width="447" height="19" as="geometry"/>
+        </mxCell>
+        <mxCell id="32" value="Pago" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=22;fontStyle=1;fontColor=#19374B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="57" y="448" width="459" height="29" as="geometry"/>
+        </mxCell>
+        <mxCell id="33" value="medio: MedioPago" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="62" y="487" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="34" value="importe: ARS" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="62" y="510" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="35" value="estado: EstadoPago" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="62" y="533" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="36" value="" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=0;fontColor=#172F3F;fillColor=#FFFFFF;strokeColor=#545E87;strokeWidth=1.4;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="976" y="426" width="475" height="203" as="geometry"/>
+        </mxCell>
+        <mxCell id="37" value="" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=0;fontColor=#172F3F;fillColor=#EDEFF7;strokeColor=none;strokeWidth=1.4;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="977" y="427" width="473" height="52" as="geometry"/>
+        </mxCell>
+        <mxCell id="38" value="«concepto del dominio»" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=14;fontStyle=1;fontColor=#545E87;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="990" y="429" width="447" height="19" as="geometry"/>
+        </mxCell>
+        <mxCell id="39" value="Devolución registrada" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=22;fontStyle=1;fontColor=#19374B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="984" y="448" width="459" height="29" as="geometry"/>
+        </mxCell>
+        <mxCell id="40" value="motivo: texto" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="989" y="487" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="41" value="importe: ARS" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="989" y="510" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="42" value="fecha de reintegro: fecha" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="989" y="533" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="43" edge="1" parent="1" source="29" target="36" style="edgeStyle=none;rounded=0;html=0;strokeColor=#545E87;strokeWidth=2;startArrow=none;endArrow=none;startSize=12;endSize=12;dashed=0;startFill=0;endFill=1;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="44" value="documenta el reintegro total" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=19;fontStyle=0;fontColor=#19374B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="539" y="464" width="420" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="45" value="1" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=1;fontColor=#24617B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="545" y="538" width="110" height="27" as="geometry"/>
+        </mxCell>
+        <mxCell id="46" value="0..1" style="shape=rectangle;html=0;whiteSpace=nowrap;align=right;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=1;fontColor=#24617B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="538" width="114" height="27" as="geometry"/>
+        </mxCell>
+        <mxCell id="47" value="" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=0;fontColor=#172F3F;fillColor=#FFFFFF;strokeColor=#545E87;strokeWidth=1.4;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="49" y="670" width="475" height="203" as="geometry"/>
+        </mxCell>
+        <mxCell id="48" value="" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=0;fontColor=#172F3F;fillColor=#EDEFF7;strokeColor=none;strokeWidth=1.4;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="50" y="671" width="473" height="52" as="geometry"/>
+        </mxCell>
+        <mxCell id="49" value="«concepto del dominio»" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=14;fontStyle=1;fontColor=#545E87;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="63" y="673" width="447" height="19" as="geometry"/>
+        </mxCell>
+        <mxCell id="50" value="Usuario" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=22;fontStyle=1;fontColor=#19374B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="57" y="692" width="459" height="29" as="geometry"/>
+        </mxCell>
+        <mxCell id="51" value="nombre de acceso: texto" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="62" y="731" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="52" value="rol: Rol" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="62" y="754" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="53" value="activo: booleano" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="62" y="777" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="54" value="" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=0;fontColor=#172F3F;fillColor=#FFFFFF;strokeColor=#545E87;strokeWidth=1.4;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="976" y="670" width="475" height="203" as="geometry"/>
+        </mxCell>
+        <mxCell id="55" value="" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=0;fontColor=#172F3F;fillColor=#EDEFF7;strokeColor=none;strokeWidth=1.4;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="977" y="671" width="473" height="52" as="geometry"/>
+        </mxCell>
+        <mxCell id="56" value="«concepto del dominio»" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=14;fontStyle=1;fontColor=#545E87;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="990" y="673" width="447" height="19" as="geometry"/>
+        </mxCell>
+        <mxCell id="57" value="Gasto" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=22;fontStyle=1;fontColor=#19374B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="984" y="692" width="459" height="29" as="geometry"/>
+        </mxCell>
+        <mxCell id="58" value="concepto: texto" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="989" y="731" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="59" value="importe: ARS" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="989" y="754" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="60" value="fecha del gasto: fecha" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=16;fontStyle=0;fontColor=#172F3F;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="989" y="777" width="449" height="23" as="geometry"/>
+        </mxCell>
+        <mxCell id="61" edge="1" parent="1" source="47" target="54" style="edgeStyle=none;rounded=0;html=0;strokeColor=#545E87;strokeWidth=2;startArrow=none;endArrow=none;startSize=12;endSize=12;dashed=0;startFill=0;endFill=1;exitX=1;exitY=0.5;exitPerimeter=0;entryX=0;entryY=0.5;entryPerimeter=0;">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="62" value="registra" style="shape=rectangle;html=0;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=19;fontStyle=0;fontColor=#19374B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="539" y="708" width="420" height="44" as="geometry"/>
+        </mxCell>
+        <mxCell id="63" value="1" style="shape=rectangle;html=0;whiteSpace=nowrap;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=1;fontColor=#24617B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="545" y="782" width="110" height="27" as="geometry"/>
+        </mxCell>
+        <mxCell id="64" value="0..*" style="shape=rectangle;html=0;whiteSpace=nowrap;align=right;verticalAlign=middle;fontFamily=Arial;fontSize=18;fontStyle=1;fontColor=#24617B;fillColor=none;strokeColor=none;strokeWidth=1.4;spacing=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="843" y="782" width="114" height="27" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
