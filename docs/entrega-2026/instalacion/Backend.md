@@ -1,3 +1,5 @@
+> **Acceso vigente:** [despliegue remoto del 28/11/2026](Remoto.md). La guía siguiente conserva la instalación local y los resultados históricos del corte del 27/11/2026.
+
 # Backend y base de datos
 
 Código 79c83e87a747a0d04eb9cbd057187341b4f7682f. Para reproducir el recorrido completo en una base descartable seguí [Instalación Web](Web.md). Node ejecuta `backend/src/server.ts` directamente. Express 5 recibe solicitudes REST y PostgreSQL conserva los hechos comerciales.

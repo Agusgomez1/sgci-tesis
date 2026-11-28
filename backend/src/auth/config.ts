@@ -5,6 +5,7 @@ export interface AuthConfig {
   readonly webOrigin: string;
   readonly secureCookies: boolean;
   readonly trustedProxy: string | undefined;
+  readonly proxyMode: 'single-peer' | 'render-free';
   readonly idleMs: number;
   readonly lifetimeMs: number;
   readonly failureLimit: number;
@@ -25,6 +26,11 @@ export function readAuthConfig(env: NodeJS.ProcessEnv): AuthConfig {
   } catch { invalid.push('AUTH_WEB_ORIGIN'); }
   const trustedProxy = env.AUTH_TRUSTED_PROXY;
   if (trustedProxy !== undefined && isIP(trustedProxy) === 0) invalid.push('AUTH_TRUSTED_PROXY');
+  const proxyMode = env.AUTH_PROXY_MODE ?? 'single-peer';
+  if (!['single-peer', 'render-free'].includes(proxyMode)) invalid.push('AUTH_PROXY_MODE');
+  if (proxyMode === 'render-free' && (!production || trustedProxy !== '127.0.0.1' ||
+      env.RENDER !== 'true' || webOrigin !== env.RENDER_EXTERNAL_URL ||
+      !/^https:\/\/[a-z0-9-]+\.onrender\.com$/.test(webOrigin))) invalid.push('AUTH_PROXY_MODE');
   const integer = (key: string, fallback: number, max: number) => {
     const raw = env[key] ?? String(fallback);
     const value = Number(raw);
@@ -38,6 +44,7 @@ export function readAuthConfig(env: NodeJS.ProcessEnv): AuthConfig {
   const blockMs = integer('AUTH_BLOCK_MINUTES', 15, 1440) * 60000;
   if (idleMs > lifetimeMs) invalid.push('AUTH_IDLE_MINUTES');
   if (invalid.length) throw new ConfigurationError(invalid);
-  return Object.freeze({ webOrigin, secureCookies: production, trustedProxy, idleMs, lifetimeMs,
+  return Object.freeze({ webOrigin, secureCookies: production, trustedProxy,
+    proxyMode: proxyMode as AuthConfig['proxyMode'], idleMs, lifetimeMs,
     failureLimit, windowMs, blockMs });
 }

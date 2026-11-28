@@ -4,8 +4,10 @@ import type { Router } from 'express';
 import { errorHandler, HttpError } from './http/errors.ts';
 import type { ErrorReporter } from './http/errors.ts';
 import { createRoutes } from './http/routes.ts';
+import type { AuthConfig } from './auth/config.ts';
+import { configureProxy } from './http/proxy.ts';
 
-export function createApp(routes: Router = createRoutes(), reportError?: ErrorReporter, webRoutes?: Router) {
+export function createApp(routes: Router = createRoutes(), reportError?: ErrorReporter, webRoutes?: Router, authConfig?: AuthConfig) {
   const app = express();
   app.disable('x-powered-by');
   app.disable('etag');
@@ -15,6 +17,7 @@ export function createApp(routes: Router = createRoutes(), reportError?: ErrorRe
     res.setHeader('X-Content-Type-Options', 'nosniff');
     next();
   });
+  if (authConfig) configureProxy(app, authConfig);
   app.use(express.json({ limit: '100kb', strict: true, inflate: false }));
   app.use('/api', routes);
   // API misses remain JSON errors, even when a Web build is served on this origin.

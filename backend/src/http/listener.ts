@@ -11,7 +11,7 @@ export function readListenerConfig(env: NodeJS.ProcessEnv) {
   const invalid: string[] = fields.filter(field => env[field] !== undefined &&
     (!env[field]?.trim() || /[\r\n\0]/.test(env[field] ?? '')));
   if (Boolean(env.HTTPS_CERT_FILE) !== Boolean(env.HTTPS_KEY_FILE)) invalid.push('HTTPS_CERT_FILE', 'HTTPS_KEY_FILE');
-  if (env.WEB_DIST_DIR && (!env.HTTPS_CERT_FILE || env.NODE_ENV !== 'production')) invalid.push('WEB_DIST_DIR');
+  if (env.WEB_DIST_DIR && ((!env.HTTPS_CERT_FILE && !env.AUTH_TRUSTED_PROXY) || env.NODE_ENV !== 'production')) invalid.push('WEB_DIST_DIR');
   if (env.HTTPS_CERT_FILE && env.AUTH_TRUSTED_PROXY) invalid.push('AUTH_TRUSTED_PROXY');
   if (invalid.length) throw new ConfigurationError([...new Set(invalid)]);
   return { certFile: env.HTTPS_CERT_FILE, keyFile: env.HTTPS_KEY_FILE, webDirectory: env.WEB_DIST_DIR };
