@@ -19,7 +19,7 @@ try {
   const action = process.argv[2];
   if (action === 'prepare') {
     await applyMigrations(pool);
-    await pool.query('TRUNCATE sgci.expenses, sgci.refunds, sgci.payments, sgci.sale_lines, sgci.sale_revisions, sgci.sales, sgci.stock_movements, sgci.stock_adjustments, sgci.products');
+    await pool.query('TRUNCATE sgci.external_adapter_state,sgci.external_command_attempts,sgci.external_poll_schedule,sgci.external_poll_accounts,sgci.external_incidents,sgci.external_checks,sgci.external_occupancy,sgci.external_dispatch,sgci.external_orders,sgci.expenses, sgci.refunds, sgci.payments, sgci.sale_lines, sgci.sale_revisions, sgci.sales, sgci.stock_movements, sgci.stock_adjustments, sgci.products');
     await pool.query('DELETE FROM sgci.sessions');
     await pool.query('DELETE FROM sgci.login_limits');
     await pool.query('DELETE FROM sgci.users');
@@ -36,7 +36,7 @@ try {
     await pool.query(`GRANT INSERT(id,code,name,description,price,minimum_stock), UPDATE(code,name,description,price,minimum_stock,active) ON sgci.products TO "${appUser}"`);
     await pool.query(`GRANT INSERT(id,product_id,responsible_id,product_code,product_name,username,display_name,previous_stock,expected_version,counted_stock,reason) ON sgci.stock_adjustments TO "${appUser}"`);
     await pool.query(`GRANT EXECUTE ON FUNCTION sgci.confirm_stock_adjustment(uuid,uuid) TO "${appUser}"`);
-    await pool.query(`GRANT SELECT ON sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments,sgci.refunds TO "${appUser}"`);
+    await pool.query(`GRANT SELECT ON sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments,sgci.refunds,sgci.external_orders,sgci.external_dispatch,sgci.external_occupancy,sgci.external_incidents,sgci.external_poll_schedule TO "${appUser}"`);
     await pool.query(`GRANT SELECT ON sgci.expenses TO "${appUser}"`);
     await pool.query(`GRANT EXECUTE ON FUNCTION sgci.record_expense(uuid,uuid,date,text,numeric),sgci.void_expense(uuid,uuid,boolean) TO "${appUser}"`);
     await pool.query(`GRANT EXECUTE ON FUNCTION sgci.prepare_sale(uuid,uuid,uuid,jsonb),sgci.fix_sale_for_collection(uuid,uuid,uuid),
@@ -56,7 +56,7 @@ try {
         CASE WHEN n=1 THEN 0 WHEN n=2 THEN 5 ELSE 10 END, n<>3
       FROM generate_series(1,102) n`);
   } else if (action === 'empty') {
-    await pool.query('TRUNCATE sgci.refunds, sgci.payments, sgci.sale_lines, sgci.sale_revisions, sgci.sales, sgci.stock_movements, sgci.stock_adjustments, sgci.products');
+    await pool.query('TRUNCATE sgci.external_adapter_state,sgci.external_command_attempts,sgci.external_poll_schedule,sgci.external_poll_accounts,sgci.external_incidents,sgci.external_checks,sgci.external_occupancy,sgci.external_dispatch,sgci.external_orders,sgci.refunds, sgci.payments, sgci.sale_lines, sgci.sale_revisions, sgci.sales, sgci.stock_movements, sgci.stock_adjustments, sgci.products');
   } else if (action === 'balances') {
     const result = await pool.query(`SELECT code,stock,active,
       (SELECT count(*)::int FROM sgci.stock_movements) AS movements,

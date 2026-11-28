@@ -54,3 +54,19 @@ test('solo expone los códigos solicitados, sin mensajes privados ni éxito ante
   }
   assert.deepEqual(await requestJson(url, { errorCodes: codes }, { fetcher: async () => new Response('{"error":{"code":"PRODUCT_BARCODE_CHANGED"}}', { status: 409, headers: { 'content-type': 'text/html' } }) }), { kind: 'http-error', status: 409 });
 });
+
+test('errores de Ventas conservan solo diagnósticos tipados solicitados, nunca texto interno', async () => {
+  const validation = { phase: 'PREPARE', observedAt: '2026-11-23T15:00:00.000Z', revisionId: null,
+    issues: [{ reason: 'INSUFFICIENT_STOCK', productId: '00000000-0000-0000-0000-000000000001', requested: 5, available: 3 }] };
+  const settings = { errorCodes: ['SALE_UNAVAILABLE'], saleValidation: true };
+  const response = (value: unknown, status = 409) => async () => new Response(JSON.stringify({ error: { code: 'SALE_UNAVAILABLE', message: 'SQL privado', validation: value } }), { status, headers: jsonHeaders });
+  assert.deepEqual(await requestJson(url, settings, { fetcher: response(validation) }), { kind: 'http-error', status: 409, code: 'SALE_UNAVAILABLE', validation });
+  assert.deepEqual(await getJson(url, { fetcher: response(validation) }), { kind: 'http-error', status: 409 });
+  for (const value of [null, { ...validation, phase: { toString: 'x' } }, { ...validation, issues: [{ reason: 'SQL privado' }] }]) {
+    assert.deepEqual(await requestJson(url, settings, { fetcher: response(value) }), { kind: 'http-error', status: 409, code: 'SALE_UNAVAILABLE' });
+  }
+  for (const status of [401, 403, 404, 500]) {
+    const result = await requestJson(url, settings, { fetcher: response(validation, status) });
+    assert.ok(result.kind === 'http-error'); assert.equal(result.validation, undefined);
+  }
+});

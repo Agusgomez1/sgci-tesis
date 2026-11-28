@@ -1,5 +1,13 @@
 # SGCI — Sistema de Gestión Comercial Inteligente
 
+## Corte del 27 de noviembre de 2026
+
+Versión de producto `79c83e87a747a0d04eb9cbd057187341b4f7682f`. [Instalación vigente](docs/entrega-2026/instalacion/Web.md) · [Documentación académica](docs/entrega-2026/README.md). Efectivo operativo. Adaptadores y conciliación externos preparados localmente con cobros bloqueados. Fiscalidad en desarrollo. La guía vigente utiliza una instalación aislada y las 22 migraciones.
+
+## Antecedentes de la entrega anterior
+
+Las instrucciones, conteos y resultados siguientes pertenecen a la entrega anterior. Para instalar la versión actual, usar la guía vigente enlazada arriba.
+
 Proyecto académico de **Escuela Da Vinci**, desarrollado para **Seminario Final** de la carrera **Analista de Sistemas**. Integrantes: **Francisco Gerardi y Agustín Gómez**.
 
 SGCI centraliza la gestión de productos, existencias, ventas en efectivo y gastos de un comercio. Permite operar desde una aplicación Web y consultar la misma información desde Android, con acceso según los roles Administrador y Cajero. Su arquitectura combina Web con React y Vite, Android con React Native y Expo, una API REST con Node.js y Express, y persistencia en PostgreSQL. El backend aplica las reglas comerciales y los permisos de ambos clientes.

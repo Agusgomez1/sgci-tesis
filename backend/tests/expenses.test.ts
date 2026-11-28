@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { expenseCursor, expenseFilter, expenseInput } from '../src/expenses/input.ts';
+import { expenseCursor, expenseFilter, expenseInput, expenseTableFilter } from '../src/expenses/input.ts';
+import { tableCursor } from '../src/shared/table-query.ts';
 
 const id = '00000000-0000-0000-0000-000000000001';
 test('gastos: importe exacto, fecha de calendario, concepto y campos estrictos', () => {
@@ -34,4 +35,13 @@ test('gastos: período inclusivo y cursor ligado a fecha y estado, con límites 
     assert.throws(() => expenseFilter({ ...query, after }), { code: 'INVALID_INPUT' });
   }
   assert.equal(expenseFilter({ from: query.from, through: query.from }).state, null);
+});
+test('tablas de gastos: cursor vinculado a fecha, estado, término y tamaño', () => {
+  const query={from:'2024-02-01',through:'2024-02-29',state:'BAJA',q:' Café ',limit:'25'};
+  const filter=expenseTableFilter(query);assert.equal(filter.term,'Café');assert.equal(filter.limit,25);assert.equal(filter.after,null);
+  const after=tableCursor(filter.scope,['2024-02-29',id]);assert.deepEqual(expenseTableFilter({...query,after}).after,{spentOn:'2024-02-29',id});
+  for(const patch of [{q:'otro'},{state:'VIGENTE'},{limit:'100'},{through:'2024-03-01'},{foo:'x'},
+    {after:tableCursor(filter.scope,['2024-02-30',id])},{after:tableCursor(filter.scope,['2024-01-31',id])},
+    {after:tableCursor(filter.scope,['2024-02-29','bad'])},{after:tableCursor(filter.scope,[])}])
+    assert.throws(()=>expenseTableFilter({...query,after,...patch}),{code:'INVALID_INPUT'});
 });

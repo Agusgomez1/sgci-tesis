@@ -54,7 +54,7 @@ test('preparación y aceptación de ventas con PostgreSQL, HTTP y rol restringid
     await owner.query("INSERT INTO sgci.products(id,code,name,description,price,minimum_stock,stock) VALUES($1,'PREVIO','Previo','',1.25,0,7)", [id]);
     const stock = new StockService(owner);
     await stock.confirm(login.principal, (await stock.review(login.principal, id, { count: 8, reason: 'Conteo previo' })).id, { confirmed: true });
-    assert.deepEqual(await applyMigrations(owner), ['0006_sale_preparation.sql', '0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0006_sale_preparation.sql', '0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.equal((await oldAuth.authenticate(oldToken, 'WEB')).username, 'admin.sales');
     assert.equal((await owner.query('SELECT stock FROM sgci.products WHERE id=$1', [id])).rows[0].stock, 8);
@@ -62,7 +62,7 @@ test('preparación y aceptación de ventas con PostgreSQL, HTTP y rol restringid
     assert.equal((await owner.query('SELECT count(*) FROM sgci.sales')).rows[0].count, '0');
   });
   await owner.query(`GRANT USAGE ON SCHEMA sgci TO "${appUser}"`);
-  await owner.query(`GRANT SELECT ON sgci.users,sgci.schema_migrations,sgci.products,sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments,sgci.refunds TO "${appUser}"`);
+  await owner.query(`GRANT SELECT ON sgci.users,sgci.schema_migrations,sgci.products,sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments,sgci.refunds,sgci.external_orders,sgci.external_dispatch,sgci.external_occupancy,sgci.external_incidents,sgci.external_poll_schedule TO "${appUser}"`);
   await owner.query(`GRANT UPDATE(id) ON sgci.users TO "${appUser}"`);
   await owner.query(`GRANT SELECT,INSERT,UPDATE ON sgci.sessions,sgci.login_limits TO "${appUser}"`);
   await owner.query(`GRANT EXECUTE ON FUNCTION sgci.prepare_sale(uuid,uuid,uuid,jsonb),sgci.fix_sale_for_collection(uuid,uuid,uuid) TO "${appUser}"`);
@@ -120,6 +120,37 @@ test('preparación y aceptación de ventas con PostgreSQL, HTTP y rol restringid
     assert.deepEqual(await baseline(), before);
     assert.equal((await owner.query('SELECT count(*) FROM sgci.stock_movements')).rows[0].count, '1');
     assert.deepEqual(await get(sale.id), sale);
+  });
+  await t.test('IT-VEN-01: acumula A×1, A×2, B×1 y prepara sin efectos de stock', async () => {
+    const a = await product('0.10');
+    const b = await product('0.20');
+    const id = randomUUID();
+    const stockBefore = await baseline();
+    const movementsBefore = await owner.query('SELECT count(*) AS count FROM sgci.stock_movements');
+
+    const sale = await create([
+      { productId: a, quantity: 1 },
+      { productId: a, quantity: 2 },
+      { productId: b, quantity: 1 },
+    ], oldToken, id);
+
+    assert.equal(sale.id, id);
+    assert.equal(sale.total, '0.50');
+    assert.equal(sale.currency, 'ARS');
+    assert.equal(sale.state, 'PENDIENTE');
+    assert.equal(sale.payment, null);
+    assert.equal(sale.fixedAt, null);
+    assert.equal(sale.items.length, 2);
+    assert.equal(sale.itemCount, 2);
+    assert.equal(sale.next, null);
+    assert.deepEqual(
+      new Map(sale.items.map(({ productId, quantity, subtotal }) => [productId, { quantity, subtotal }])),
+      new Map([[a, { quantity: 3, subtotal: '0.30' }], [b, { quantity: 1, subtotal: '0.20' }]]),
+    );
+    assert.deepEqual(await get(id), sale);
+    assert.deepEqual(await baseline(), stockBefore);
+    assert.deepEqual((await owner.query('SELECT count(*) AS count FROM sgci.stock_movements')).rows, movementsBefore.rows);
+    assert.equal((await owner.query('SELECT count(*) AS count FROM sgci.stock_movements WHERE sale_id=$1', [id])).rows[0].count, '0');
   });
   await t.test('rechaza entradas, referencias inexistentes, inactividad y falta de stock acumulado sin persistencia parcial', async () => {
     const p = await product(); const inactive = await product('1.00', 10, false);

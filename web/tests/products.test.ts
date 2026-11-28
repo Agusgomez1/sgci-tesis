@@ -1,9 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { displayPrice, parseProduct, parseProductPage, productInput } from '../src/api/products.ts';
+import { displayPrice, parseProduct, parseProductPage, parseProductSearchPage, productInput } from '../src/api/products.ts';
 
 const id = '00000000-0000-0000-0000-000000000001';
 const product = { id, code: 'A-1', name: 'Producto', description: '', price: '9007199254740993.99', minimumStock: 0, stock: 0, active: true, barcode: null, barcodeVersion: '0' };
+
+test('T66 búsqueda valida término, activos, orden y cursor propio sin relajar catálogo', () => {
+  const page = { products: [product], query: 'Producto', next: null };
+  assert.deepEqual(parseProductSearchPage(page, ' Producto '), page);
+  for (const invalid of [{ ...page, query: 'otro' }, { ...page, products: [{ ...product, active: false }] },
+    { ...page, next: 'cursor' }, { ...page, next: 'a='.repeat(20) }, { ...page, products: [product, product] },
+    { ...page, products: [{ ...product, id: '10000000-0000-0000-0000-000000000001' }, product] }]) assert.equal(parseProductSearchPage(invalid, 'Producto'), null);
+  const products = Array.from({ length: 100 }, (_v,n) => ({ ...product, id: `00000000-0000-0000-0000-${String(n+1).padStart(12,'0')}` }));
+  assert.ok(parseProductSearchPage({ products, query: '', next: 'opaque_cursor' }, ''));
+  assert.equal(parseProductPage({ products, next: 'opaque_cursor' }), null);
+});
 
 test('catálogo valida identidad, importes exactos, unidades, actividad y páginas acotadas', () => {
   assert.deepEqual(parseProduct(product), product);

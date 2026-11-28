@@ -37,11 +37,11 @@ test('0011 conserva devoluciones, resoluciones ordinarias y ventas de 0010 sin c
     const values: Record<string, unknown> = {};
     for (const table of ['sales','payments','refunds','sale_revisions','sale_lines','products','stock_movements']) {
       values[table] = (await pool.query(`SELECT to_jsonb(t)-'resolution_refund_id' data FROM sgci.${table} t ORDER BY to_jsonb(t)::text`)).rows.map(row => table === 'products'
-        ? { data: { barcode: null, barcode_version: 0, ...row.data } } : row);
+        ? { data: { barcode: null, barcode_version: 0, ...row.data } } : table === 'payments' ? { value: { provider: null, channel: null, instrument: null, ...row.value } } : table === 'sales' ? { data: { consolidation_validation: null, ...row.data } } : row);
     }
     return values;
   };
-  const before = await snapshot(); assert.deepEqual(await applyMigrations(pool), ['0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql']);
+  const before = await snapshot(); assert.deepEqual(await applyMigrations(pool), ['0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql']);
   assert.deepEqual(await snapshot(), before); assert.deepEqual(await applyMigrations(pool), []); await verifyMigrations(pool);
   assert.equal((await pool.query('SELECT count(*) FROM sgci.sales WHERE resolution_refund_id IS NOT NULL')).rows[0].count, '0');
 });

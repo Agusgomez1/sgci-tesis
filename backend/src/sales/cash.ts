@@ -26,14 +26,14 @@ export class CashService {
     if (input.accepted !== true) throw new HttpError('INVALID_INPUT');
     const revision = productId(input.revisionId);
     await this.own(principal, id);
-    await saleDomain(() => this.pool.query('SELECT sgci.start_cash_payment($1,$2,$3)', [principal.userId, id, revision]));
+    await saleDomain(() => this.pool.query('SELECT sgci.start_cash_payment($1,$2,$3)', [principal.userId, id, revision]), principal.role === 'ADMINISTRADOR');
     return this.sales.get(principal, id);
   }
   async receive(principal: Principal, value: unknown, body: unknown) {
     const id = productId(value); const payment = cashReceipt(body);
     await this.own(principal, id);
     // AUTOCOMMIT is intentional: known cash must survive a later failed consolidation.
-    await saleDomain(() => this.pool.query('SELECT sgci.receive_cash_payment($1,$2,$3,true)', [principal.userId, id, payment]));
+    await saleDomain(() => this.pool.query('SELECT sgci.receive_cash_payment($1,$2,$3,true)', [principal.userId, id, payment]), principal.role === 'ADMINISTRADOR');
     try {
       await this.pool.query('SELECT sgci.consolidate_cash_sale($1,$2)', [principal.userId, id]);
     } catch {

@@ -2,6 +2,7 @@ import { HttpError } from '../http/errors.ts';
 import { productId } from '../products/service.ts';
 import { validateDate, validateDateRange } from '../shared/dates.ts';
 import { formatArs, parseArs } from '../shared/money.ts';
+import { tablePosition, tableQuery } from '../shared/table-query.ts';
 
 export function expenseFields(value: unknown, keys: string[]): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
@@ -46,4 +47,18 @@ export function expenseFilter(query: Record<string, unknown>): ExpenseFilter {
 }
 export function expenseCursor(filter: ExpenseFilter, row: { spent_on: string; id: string }): string {
   return Buffer.from(JSON.stringify([filter.from, filter.through, filter.state, row.spent_on, row.id])).toString('base64url');
+}
+export function expenseTableFilter(query: Record<string, unknown>) {
+  if (Object.keys(query).some(key => !['from', 'through', 'state', 'after', 'q', 'limit'].includes(key))) throw new HttpError('INVALID_INPUT');
+  const filter = expenseFilter({ from: query.from, through: query.through, ...(query.state === undefined ? {} : { state: query.state }) });
+  const { term, limit } = tableQuery(query);
+  const scope = ['expenses', filter.from, filter.through, filter.state, term, limit];
+  const position = tablePosition(query.after, scope);
+  if (position) {
+    if (position.length !== 2) throw new HttpError('INVALID_INPUT');
+    try { validateDate(position[0]); } catch { throw new HttpError('INVALID_INPUT'); }
+    if (position[0] < filter.from || position[0] > filter.through) throw new HttpError('INVALID_INPUT');
+    filter.after = { spentOn: position[0], id: productId(position[1]).toLowerCase() };
+  }
+  return { ...filter, term, limit, scope };
 }

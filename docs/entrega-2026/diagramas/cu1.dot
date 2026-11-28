@@ -1,0 +1,4 @@
+digraph SGCI { graph [bgcolor="white", rankdir=LR, pad=0.17, nodesep=0.22, ranksep=0.45]; node [shape=box,style="rounded,filled",fillcolor="#edf4f7",color="#658296",fontname="Arial",fontsize=12]; edge [color="#536d7a",fontname="Arial",fontsize=10];
+admin [label="Administrador",shape=plaintext]; caj [label="Cajero",shape=plaintext];
+u1 [label="CU-01\nIniciar y cerrar sesión",shape=ellipse];admin -> u1 [dir=none];caj -> u1 [dir=none];vis [label="Sin sesión",shape=plaintext];vis -> u1 [dir=none];u2 [label="CU-02\nGestionar cuentas de Cajeros",shape=ellipse];admin -> u2 [dir=none];u3 [label="CU-03\nMantener productos",shape=ellipse];admin -> u3 [dir=none];u4 [label="CU-04\nConsultar productos y disponibilidad",shape=ellipse];admin -> u4 [dir=none];caj -> u4 [dir=none];u5 [label="CU-05\nAjustar stock por conteo",shape=ellipse];admin -> u5 [dir=none];u6 [label="CU-06\nConsultar movimientos de stock",shape=ellipse];admin -> u6 [dir=none];
+}

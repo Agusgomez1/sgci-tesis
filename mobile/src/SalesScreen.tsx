@@ -1,3 +1,4 @@
+import { paymentLabel, externalStatusLabel, monitoringLabel } from '../../backend/src/shared/payments.ts';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,7 +22,7 @@ function Summary({ sale }: { sale: SaleSummary }) {
     <Text style={styles.price}>{displayPrice(sale.total)}</Text>
     <Text style={styles.copy}>Responsable: {sale.responsible.displayName} ({sale.responsible.username})</Text>
     <Text style={styles.copy}>Registrada: {displaySaleDate(sale.createdAt)}</Text>
-    <Text style={styles.copy}>{sale.payment ? `Efectivo · ${sale.payment.state}` : 'Sin pago registrado'}</Text>
+    <Text style={styles.copy}>{sale.payment ? `${paymentLabel(sale.payment)} · ${sale.payment.state}` : 'Sin pago registrado'}</Text>
   </>;
 }
 const blockers = { PRODUCT_INACTIVE: 'Producto inactivo', INSUFFICIENT_STOCK: 'Stock insuficiente', CONSOLIDATION_FAILED: 'No se pudo completar la confirmación' };
@@ -91,18 +92,32 @@ export function SalesScreen({ session, user, base, onBack }: { session: SessionS
           <View style={styles.card}>
             <Text accessibilityRole="header" style={styles.name}>Cobro</Text>
             {sale.payment ? <>
-              <Text style={styles.copy}>Efectivo · {sale.payment.state}</Text><Text style={styles.price}>{displayPrice(sale.payment.amount)}</Text>
+              <Text style={styles.copy}>{paymentLabel(sale.payment)} · {sale.payment.state}</Text><Text style={styles.price}>{displayPrice(sale.payment.amount)}</Text>
               <Text selectable style={styles.reference}>Pago {sale.payment.id}</Text>
               <Text style={styles.copy}>Registrado: {displaySaleDate(sale.payment.createdAt)}</Text>
               <Text style={styles.copy}>Responsable del cobro: {sale.payment.responsible.displayName} ({sale.payment.responsible.username})</Text>
-              <Text style={styles.copy}>{sale.payment.receivedAt ? `Recepción declarada: ${displaySaleDate(sale.payment.receivedAt)}` : 'Sin recepción de efectivo declarada.'}</Text>
+              <Text style={styles.copy}>{sale.payment.receivedAt ? `${sale.payment.method === 'EFECTIVO' ? 'Recepción declarada' : 'Aprobación verificada'}: ${displaySaleDate(sale.payment.receivedAt)}` : sale.payment.method === 'EFECTIVO' ? 'Sin recepción de efectivo declarada.' : 'Sin aprobación externa acreditada.'}</Text>
             </> : <Text style={styles.copy}>No hay pago registrado.</Text>}
+            {sale.payment?.external && <>
+              <Text style={styles.copy}>{externalStatusLabel(sale.payment.external.status)}</Text>
+              {!!sale.payment.external.monitoring && <Text style={styles.copy}>{monitoringLabel(sale.payment.external.monitoring)}</Text>}
+              <Text style={styles.copy}>Última comprobación con el proveedor: {sale.payment.external.lastCheckedAt ? displaySaleDate(sale.payment.external.lastCheckedAt) : 'Sin comprobación acreditada.'}</Text>
+              <Text style={styles.copy}>{sale.payment.external.resourceOccupied ? 'Recurso ocupado por esta operación.' : 'Recurso liberado con evidencia.'} Consultar solo lee SGCI.</Text>
+              {sale.payment.external.requiresAdministrator && <Text style={styles.notice}>Requiere revisión administrativa: aprobación tardía contradictoria. No vuelvas a cobrar.</Text>}
+            </>}
             {sale.state === 'PENDIENTE' && sale.payment?.state === 'APROBADO' && <Text style={styles.notice}>El pago está aprobado y la venta sigue pendiente. Consultar no confirma la venta.</Text>}
             {sale.consolidation.requiresAdministrator && <>
               <Text style={styles.notice}>Requiere atención administrativa en Web. {blockers[sale.consolidation.reason!]}.</Text>
               <Text style={styles.copy}>Impedimento registrado: {displaySaleDate(sale.consolidation.blockedAt!)}</Text>
             </>}
           </View>
+          {sale.refund && <View style={styles.card}><Text accessibilityRole="header" style={styles.name}>Devolución registrada</Text>
+            <Text style={styles.copy}>{sale.payment && paymentLabel(sale.payment)} · {displayPrice(sale.refund.amount)} · Total</Text>
+            <Text style={styles.copy}>Fecha: {sale.refund.refundedOn} · {sale.refund.reason}</Text>
+            <Text style={styles.copy}>Registrada por: {sale.refund.responsible.displayName}</Text>
+            <Text style={styles.copy}>{sale.refund.receiptReference ? `Constancia: ${sale.refund.receiptReference}` : sale.refund.missingReceiptReason ? `Sin constancia: ${sale.refund.missingReceiptReason}` : 'Declaración administrativa conservada.'}</Text>
+            <Text style={styles.notice}>Devolución ya realizada fuera de SGCI. Este registro no mueve dinero ni stock.</Text>
+          </View>}
           <View style={styles.card}><Text accessibilityRole="header" style={styles.name}>Facturación</Text>
             <Text style={styles.copy}>{sale.fiscalObligation === 'PENDIENTE' ? 'Obligación fiscal pendiente.' : 'Sin obligación fiscal registrada.'}</Text>
             <Text style={styles.copy}>Sin comprobante almacenado.</Text>

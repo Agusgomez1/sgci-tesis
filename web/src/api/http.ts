@@ -1,7 +1,10 @@
+import { parseSaleValidation } from '../../../backend/src/shared/sale-validation.ts';
+import type { SaleValidation } from '../../../backend/src/shared/sale-validation.ts';
+
 export type RequestResult =
   | { kind: 'data'; value: unknown }
   | { kind: 'empty' | 'offline' | 'timeout' | 'invalid-response' | 'cancelled' }
-  | { kind: 'http-error'; status: number; code?: string };
+  | { kind: 'http-error'; status: number; code?: string; validation?: SaleValidation };
 
 export interface RequestOptions {
   signal?: AbortSignal;
@@ -19,6 +22,7 @@ interface RequestSettings {
   credentials?: 'omit' | 'same-origin';
   noContent?: boolean;
   errorCodes?: readonly string[];
+  saleValidation?: boolean;
 }
 
 export async function requestJson(url: string, settings: RequestSettings, options: RequestOptions = {}): Promise<RequestResult> {
@@ -33,16 +37,21 @@ export async function requestJson(url: string, settings: RequestSettings, option
       cache: 'no-store', credentials: settings.credentials ?? 'omit', redirect: 'error',
     });
     if (!response.ok) {
-      // Only retain explicitly requested codes; never surface provider messages or diagnostics.
+      // Only retain requested codes and the typed SGCI contract; never surface arbitrary messages.
       let code: string | undefined;
+      let validation: SaleValidation | undefined;
       if (settings.errorCodes && response.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
         try {
           const body: unknown = await response.json();
           const candidate = (body as { error?: { code?: unknown } } | null)?.error?.code;
           if (typeof candidate === 'string' && settings.errorCodes.includes(candidate)) code = candidate;
+          if (settings.saleValidation && code && [400, 409].includes(response.status) &&
+              ['INVALID_INPUT', 'SALE_CHANGED', 'SALE_FIXED', 'SALE_UNAVAILABLE', 'PAYMENT_CONFLICT'].includes(code)) {
+            validation = parseSaleValidation((body as { error?: { validation?: unknown } } | null)?.error?.validation);
+          }
         } catch { /* Preserve the HTTP rejection even when its body is malformed. */ }
       }
-      return { kind: 'http-error', status: response.status, ...(code === undefined ? {} : { code }) };
+      return { kind: 'http-error', status: response.status, ...(code === undefined ? {} : { code }), ...(validation ? { validation } : {}) };
     }
     if (settings.noContent) return { kind: response.status === 204 ? 'empty' : 'invalid-response' };
     if (response.status === 204) return { kind: 'empty' };

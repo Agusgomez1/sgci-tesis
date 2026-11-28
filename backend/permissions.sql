@@ -18,6 +18,14 @@ GRANT EXECUTE ON FUNCTION sgci.prepare_sale(uuid, uuid, uuid, jsonb) TO :"app_ro
 GRANT EXECUTE ON FUNCTION sgci.fix_sale_for_collection(uuid, uuid, uuid) TO :"app_role";
 GRANT EXECUTE ON FUNCTION sgci.start_cash_payment(uuid, uuid, uuid) TO :"app_role";
 GRANT EXECUTE ON FUNCTION sgci.receive_cash_payment(uuid, uuid, uuid, boolean) TO :"app_role";
+REVOKE ALL ON FUNCTION sgci.start_external_payment(uuid,uuid,uuid,text,text,text,text,text,text) FROM :"app_role";
+GRANT SELECT ON sgci.external_orders,sgci.external_dispatch,sgci.external_occupancy,sgci.external_checks TO :"app_role";
+REVOKE ALL ON FUNCTION sgci.claim_external_dispatch(uuid,uuid) FROM :"app_role";
+GRANT SELECT ON sgci.external_incidents TO :"app_role";
+GRANT SELECT ON sgci.external_poll_schedule TO :"app_role";
+REVOKE ALL ON FUNCTION sgci.remember_external_identity(uuid,text) FROM :"app_role";
+REVOKE ALL ON FUNCTION sgci.record_external_check(uuid,jsonb) FROM :"app_role";
+REVOKE ALL ON FUNCTION sgci.consolidate_external_sale(uuid) FROM :"app_role";
 GRANT EXECUTE ON FUNCTION sgci.consolidate_cash_sale(uuid, uuid) TO :"app_role";
 GRANT EXECUTE ON FUNCTION sgci.record_cash_consolidation_failure(uuid, uuid, uuid) TO :"app_role";
 GRANT EXECUTE ON FUNCTION sgci.cancel_sale(uuid, uuid, uuid, uuid, boolean) TO :"app_role";

@@ -1,3 +1,5 @@
+import { validPaymentMetadata, validRefundEvidence } from '../../backend/src/shared/payments.ts';
+import type { PaymentMetadata, PaymentMethod } from '../../backend/src/shared/payments.ts';
 export type SaleState = 'PENDIENTE' | 'CONFIRMADA' | 'CANCELADA' | 'ANULADA';
 interface Identity { id: string; username: string; displayName: string }
 type Blocker = 'PRODUCT_INACTIVE' | 'INSUFFICIENT_STOCK' | 'CONSOLIDATION_FAILED' | null;
@@ -6,11 +8,11 @@ export interface SaleSummary {
   createdAt: string; reviewedAt: string; revisionId: string; fixedAt: string | null; confirmedAt: string | null;
   fiscalObligation: 'PENDIENTE' | null; invoice: null;
   consolidation: { requiresAdministrator: boolean; reason: Blocker; blockedAt: string | null };
-  payment: { id: string; method: 'EFECTIVO'; state: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'CANCELADO'; amount: string;
-    currency: 'ARS'; createdAt: string; receivedAt: string | null; responsible: Identity } | null;
-  refund: { id: string; paymentId: string; method: 'EFECTIVO'; amount: string; currency: 'ARS';
+  payment: (PaymentMetadata & { id: string; state: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'CANCELADO'; amount: string;
+    currency: 'ARS'; createdAt: string; receivedAt: string | null; responsible: Identity }) | null;
+  refund: { id: string; paymentId: string; method: PaymentMethod; amount: string; currency: 'ARS';
     refundedOn: string; reason: string; registeredAt: string; returned: true; responsible: Identity;
-    receiptReference: string | null; missingReceiptReason: null } | null;
+    receiptReference: string | null; missingReceiptReason: string | null } | null;
   resolution: { kind: 'CANCELACION' | 'CONFIRMACION'; at: string; responsible: Identity;
     previousBlocker: Blocker; previousBlockedAt: string | null; noCashReceived: boolean; refundId: string | null } | null;
 }
@@ -60,7 +62,7 @@ export function parseSaleSummary(value: unknown): SaleSummary | null {
   const c = s.consolidation;
   if (!c || typeof c.requiresAdministrator !== 'boolean' || !blocker(c.reason, c.blockedAt) || c.requiresAdministrator !== (c.reason !== null)) return null;
   const p = s.payment;
-  if (p !== null && (!p || !uuid(p.id) || p.method !== 'EFECTIVO' || !['PENDIENTE', 'APROBADO', 'RECHAZADO', 'CANCELADO'].includes(p.state) ||
+  if (p !== null && (!p || !uuid(p.id) || !validPaymentMetadata(p) || !['PENDIENTE', 'APROBADO', 'RECHAZADO', 'CANCELADO'].includes(p.state) ||
       p.currency !== 'ARS' || p.amount !== s.total || !instant(p.createdAt) || !identity(p.responsible) || p.responsible.id !== s.responsible!.id ||
       (p.state === 'APROBADO' ? !instant(p.receivedAt) : p.receivedAt !== null))) return null;
   if ((p === null) !== (s.fixedAt === null) || (c.requiresAdministrator && (s.state !== 'PENDIENTE' || p?.state !== 'APROBADO'))) return null;
@@ -70,7 +72,7 @@ export function parseSaleSummary(value: unknown): SaleSummary | null {
       refund.method !== p.method || refund.amount !== p.amount || refund.currency !== 'ARS' || refund.returned !== true ||
       !identity(refund.responsible) || !instant(refund.registeredAt) || !text(refund.reason) ||
       !validRefundDay(refund.refundedOn) || !(refund.receiptReference === null || text(refund.receiptReference)) ||
-      refund.missingReceiptReason !== null)) return null;
+      !validRefundEvidence(refund.method,refund.receiptReference,refund.missingReceiptReason))) return null;
   if (s.state === 'CONFIRMADA' && (!instant(s.confirmedAt) || s.fiscalObligation !== 'PENDIENTE' || p?.state !== 'APROBADO')) return null;
   const r = s.resolution;
   if (r !== null && (!r || !['CANCELACION', 'CONFIRMACION'].includes(r.kind) || !instant(r.at) || !identity(r.responsible) ||

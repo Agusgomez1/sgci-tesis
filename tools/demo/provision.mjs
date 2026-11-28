@@ -12,7 +12,8 @@ const repository = fileURLToPath(new URL('../../', import.meta.url));
 let bootstrap, owner;
 try {
   const config = readDatabaseConfig(process.env);
-  if (process.argv.length !== 4 || process.env.SGCI_DEMO_ALLOW_PREPARE !== 'yes' ||
+  const apiPort = Number(process.argv[4] ?? 3443);
+  if (![4,5].includes(process.argv.length) || !Number.isInteger(apiPort) || apiPort < 1024 || apiPort > 65535 || apiPort === config.port || process.env.SGCI_DEMO_ALLOW_PREPARE !== 'yes' ||
       process.env.NODE_ENV !== 'production' || process.env.PGSSLMODE !== 'verify-full' ||
       !['localhost','127.0.0.1'].includes(config.host) || config.user !== 'sgci_demo_bootstrap' || config.database !== 'postgres') throw new Error();
   const directory = resolve(process.argv[2]); const pki = resolve(process.argv[3]);
@@ -32,7 +33,7 @@ try {
   const write = (name, content) => writeFile(join(directory,name),content,{flag:'wx',mode:0o600});
   // Persist new credentials privately before proceeding; retries never recreate resources.
   await write('owner.env',common+`PGUSER=sgci_demo_owner\nPGPASSWORD=${ownerPassword}\n`);
-  await write('backend.env',common+`PGUSER=sgci_demo_app\nPGPASSWORD=${appPassword}\nHOST=127.0.0.1\nPORT=3443\nAUTH_WEB_ORIGIN=https://localhost:3443\nHTTPS_CERT_FILE=${join(pki,'server.crt')}\nHTTPS_KEY_FILE=${join(pki,'server.key')}\nWEB_DIST_DIR=${join(repository,'web/dist')}\n`);
+  await write('backend.env',common+`PGUSER=sgci_demo_app\nPGPASSWORD=${appPassword}\nHOST=127.0.0.1\nPORT=${apiPort}\nAUTH_WEB_ORIGIN=https://localhost:${apiPort}\nHTTPS_CERT_FILE=${join(pki,'server.crt')}\nHTTPS_KEY_FILE=${join(pki,'server.key')}\nWEB_DIST_DIR=${join(repository,'web/dist')}\n`);
   await write('administrator.env',`SGCI_ADMIN_USERNAME=admin.demo\nSGCI_ADMIN_PASSWORD=${adminPassword}\n`);
   owner = createDatabasePool({...config,database:'sgci_demo',user:'sgci_demo_owner',password:ownerPassword});
   await applyMigrations(owner);

@@ -62,20 +62,20 @@ test('devoluciones externas, integridad e intercalaciones reales en PostgreSQL',
     const rows: Record<string, unknown> = {};
     for (const table of ['sales','payments','sale_revisions','sale_lines','products','stock_movements', ...(refunds ? ['refunds'] : [])]) {
       rows[table] = (await owner.query(`SELECT to_jsonb(t) - 'resolution_refund_id' data FROM sgci.${table} t ORDER BY to_jsonb(t)::text`)).rows.map(row => table === 'products'
-        ? { data: { barcode: null, barcode_version: 0, ...row.data } } : row);
+        ? { data: { barcode: null, barcode_version: 0, ...row.data } } : table === 'payments' ? { value: { provider: null, channel: null, instrument: null, ...row.value } } : table === 'sales' ? { data: { consolidation_validation: null, ...row.data } } : row);
     }
     return rows;
   };
   await t.test('actualiza desde 0009 con ventas/pagos/historia existentes sin fabricar regularizaciones', async () => {
     for (const state of ['prepared','started','confirmed','blocked','cancelled']) await setup(state);
     const before = await snapshot();
-    assert.deepEqual(await applyMigrations(owner), ['0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.deepEqual(await snapshot(), before);
     assert.equal((await owner.query('SELECT count(*) FROM sgci.refunds')).rows[0].count, '0');
   });
   await owner.query(`GRANT USAGE ON SCHEMA sgci TO "${appUser}"`);
-  await owner.query(`GRANT SELECT ON sgci.users,sgci.schema_migrations,sgci.products,sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments,sgci.refunds TO "${appUser}"`);
+  await owner.query(`GRANT SELECT ON sgci.users,sgci.schema_migrations,sgci.products,sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments,sgci.refunds,sgci.external_orders,sgci.external_dispatch,sgci.external_occupancy,sgci.external_incidents,sgci.external_poll_schedule TO "${appUser}"`);
   await owner.query(`GRANT UPDATE(id) ON sgci.users TO "${appUser}"`);
   await owner.query(`GRANT SELECT,INSERT,UPDATE ON sgci.sessions,sgci.login_limits TO "${appUser}"`);
   await owner.query(`GRANT EXECUTE ON FUNCTION sgci.record_refund(uuid,uuid,uuid,numeric,date,text,boolean,text,text),
@@ -257,7 +257,7 @@ test('devoluciones externas, integridad e intercalaciones reales en PostgreSQL',
         [randomUUID(),randomUUID(),randomUUID(),method,adminId,reference,missing]);
         if (valid) await insert(); else await assert.rejects(insert(), { code: '23514' });
       }
-      assert.match((await probe.query("SELECT pg_get_constraintdef(oid) definition FROM pg_constraint WHERE conrelid='sgci.payments'::regclass AND conname='payments_method_check'")).rows[0].definition, /method = 'EFECTIVO'/);
+      assert.match((await probe.query("SELECT pg_get_constraintdef(oid) definition FROM pg_constraint WHERE conrelid='sgci.payments'::regclass AND conname='payments_origin'")).rows[0].definition, /MERCADO_PAGO/);
     } finally { await probe.query('DROP TABLE refund_evidence_probe'); probe.release(); }
   });
   await t.test('ambos roles/canales leen mismo registro histórico sin efectos ni privilegios de gestión', async () => {

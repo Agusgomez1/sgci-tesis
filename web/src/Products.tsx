@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { displayPrice, listProducts, productInput, requestProduct, validBarcode } from './api/products.ts';
-import type { Product, ProductInput, ProductPage, ProductResult } from './api/products.ts';
+import { displayPrice, productTable, productInput, requestProduct, validBarcode } from './api/products.ts';
+import type { Product, ProductInput, ProductTablePage, ProductResult } from './api/products.ts';
 import type { SessionStore } from './session.ts';
+import { TableControls, TablePages, useTableCriteria } from './TableControls.tsx';
+import type { TableCriteria } from './table-criteria.ts';
 
-type View = { kind: 'list'; after: string | null } | { kind: 'detail'; id: string } | { kind: 'new' };
+type View = { kind: 'list' } | { kind: 'detail'; id: string } | { kind: 'new' };
 const permissionError = (result: ProductResult<unknown>) => result.kind === 'http-error' && [401, 403].includes(result.status);
 
 export function Products({ store, admin }: { store: SessionStore; admin: boolean }) {
-  const [view, setView] = useState<View>({ kind: 'list', after: null });
-  const [page, setPage] = useState<ProductPage | null>(null);
+  const [view, setView] = useState<View>({ kind: 'list' });
+  const { criteria, setCriteria, waiting, valid } = useTableCriteria(store, 'catalog');
+  const [received, setPage] = useState<{ criteria: TableCriteria; page: ProductTablePage } | null>(null);
+  const page = received?.criteria === criteria && !waiting && valid ? received.page : null;
   const [product, setProduct] = useState<Product | null>(null);
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -25,19 +29,21 @@ export function Products({ store, admin }: { store: SessionStore; admin: boolean
     const controller = new AbortController();
     setPage(null); setProduct(null); setReadError(''); setLoading(view.kind !== 'new');
     if (view.kind === 'new') return () => controller.abort();
-    const read = view.kind === 'list' ? listProducts(view.after, controller.signal) : requestProduct(view.id, controller.signal);
+    if (view.kind === 'list' && !valid) { setLoading(false); return () => controller.abort(); }
+    if (view.kind === 'list' && waiting) return () => controller.abort();
+    const read = view.kind === 'list' ? productTable(criteria, controller.signal, admin) : requestProduct(view.id, controller.signal);
     void read.catch(() => ({ kind: 'offline' as const })).then(result => {
       if (controller.signal.aborted) return;
       setLoading(false);
       if (result.kind === 'data') {
-        if ('products' in result.value) setPage(result.value); else setProduct(result.value);
+        if ('products' in result.value) setPage({ criteria, page: result.value }); else setProduct(result.value);
       } else if (permissionError(result)) store.suspend('Volvé a verificar tu acceso al catálogo.');
       else setReadError(result.kind === 'http-error' && result.status === 404
         ? 'El producto no está disponible para tu cuenta. Volvé al catálogo para consultar los productos disponibles.'
         : 'No pudimos consultar los productos. Revisá la conexión y volvé a consultar; los datos anteriores no se muestran como actuales.');
     });
     return () => controller.abort();
-  }, [view, revision, store]);
+  }, [view, revision, store, criteria, waiting, valid, admin]);
 
   function navigate(next: View) {
     setEditing(false); setUncertain(false); setMessage(''); setView(next);
@@ -83,19 +89,20 @@ export function Products({ store, admin }: { store: SessionStore; admin: boolean
     <div className="page-heading"><p className="eyebrow">Catálogo</p><h1>Productos</h1>
       <p>{admin ? 'Consultá y mantené los productos activos e inactivos.' : 'Consultá los productos activos y su disponibilidad.'} Precios finales en ARS, con IVA 21% incluido.</p></div>
     <div className="product-toolbar">
-      {view.kind !== 'list' && <button className="secondary" disabled={busy} onClick={() => navigate({ kind: 'list', after: null })}>Volver al catálogo</button>}
+      {view.kind !== 'list' && <button className="secondary" disabled={busy} onClick={() => navigate({ kind: 'list' })}>Volver al catálogo</button>}
       {view.kind === 'list' && admin && <button disabled={!available || !page} onClick={() => navigate({ kind: 'new' })}>Nuevo producto</button>}
       {view.kind !== 'new' && <button className="secondary" disabled={busy || loading} onClick={() => { setEditing(false); setUncertain(false); setMessage(''); setRevision(value => value + 1); }}>Volver a consultar</button>}
     </div>
+    {view.kind === 'list' && <TableControls criteria={criteria} change={setCriteria} help="Nombre, código interno, código de barras o descripción." />}
     {message && <p className="session-message" role="status">{message}</p>}
     {readError && <p className="session-message" role="alert">{readError}</p>}
     {loading && <p role="status">Consultando productos…</p>}
-    {uncertain && <button className="secondary" onClick={() => navigate({ kind: 'list', after: null })}>Consultar estado en el catálogo</button>}
+    {uncertain && <button className="secondary" onClick={() => navigate({ kind: 'list' })}>Consultar estado en el catálogo</button>}
     {!loading && !uncertain && admin && (view.kind === 'new' || (editing && product)) && <ProductEditor
       key={view.kind === 'new' ? 'new' : product!.id} product={view.kind === 'new' ? null : product} busy={busy}
-      save={save} reviewBarcode={reviewBarcode} cancel={() => view.kind === 'new' ? navigate({ kind: 'list', after: null }) : setEditing(false)} />}
+      save={save} reviewBarcode={reviewBarcode} cancel={() => view.kind === 'new' ? navigate({ kind: 'list' }) : setEditing(false)} />}
     {!loading && view.kind === 'list' && page && <section className="product-panel" aria-label="Catálogo de productos">
-      {page.products.length === 0 ? <p>No hay productos disponibles en esta página.</p> : <div className="table-scroll"><table className="product-table">
+      {page.products.length === 0 ? <p>No hay productos disponibles en esta página.</p> : <div className="table-scroll" tabIndex={0} role="region" aria-label="Filas del catálogo"><table className="product-table filtered-product-table">
         <thead><tr><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Precio final</th><th scope="col">Stock global</th><th scope="col">Estado</th><th scope="col">Detalle</th></tr></thead>
         <tbody>{page.products.map(row => <tr key={row.id}>
           <td>{row.code}</td><td>{row.name}</td><td className="product-price">{displayPrice(row.price)}</td><td>{row.stock} unidades</td>
@@ -103,8 +110,7 @@ export function Products({ store, admin }: { store: SessionStore; admin: boolean
           <td><button className="secondary" onClick={() => navigate({ kind: 'detail', id: row.id })} aria-label={`Ver detalle de ${row.code}`}>Ver detalle</button></td>
         </tr>)}</tbody>
       </table></div>}
-      <div className="product-toolbar"><button className="secondary" disabled={!view.after} onClick={() => navigate({ kind: 'list', after: null })}>Primera página</button>
-        <span>Hasta 100 productos por página</span><button className="secondary" disabled={!page.next} onClick={() => navigate({ kind: 'list', after: page.next })}>Siguiente página</button></div>
+      <TablePages criteria={criteria} change={setCriteria} page={page} length={page.products.length} />
     </section>}
     {!loading && view.kind === 'detail' && product && !editing && <section className="product-panel" aria-labelledby="product-detail-title">
       <p className="eyebrow">Detalle del producto</p><h2 id="product-detail-title">{product.name}</h2>

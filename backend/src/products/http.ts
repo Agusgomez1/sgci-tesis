@@ -11,13 +11,15 @@ export function createProductRoutes(auth: AuthService): Router {
   router.use('/products', requireSession(auth));
   for (const [path, lowStock] of [['/products', false], ['/products/low-stock', true]] as const) {
     router.get(path, async (req, res) => {
-      if (Object.keys(req.query).some(key => key !== 'after')) throw new HttpError('INVALID_INPUT');
-      res.json(await service.list(res.locals.principal as Principal, req.query.after, lowStock));
+      res.json(await service.listPage(res.locals.principal as Principal, req.query, lowStock));
     });
   }
   router.get('/products/by-barcode', async (req, res) => {
     if (Object.keys(req.query).some(key => key !== 'barcode')) throw new HttpError('INVALID_INPUT');
     res.json({ product: await service.lookupBarcode(res.locals.principal as Principal, req.query.barcode) });
+  });
+  router.get('/products/search', async (req, res) => {
+    res.json(await service.search(res.locals.principal as Principal, req.query));
   });
   router.get('/products/:id', async (req, res) => {
     res.json({ product: await service.get(res.locals.principal as Principal, req.params.id) });

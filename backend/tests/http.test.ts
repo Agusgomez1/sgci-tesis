@@ -6,6 +6,8 @@ import type { TestContext } from 'node:test';
 import { Router } from 'express';
 import { createApp } from '../src/app.ts';
 import type { ErrorReporter } from '../src/http/errors.ts';
+import { HttpError } from '../src/http/errors.ts';
+import type { SaleValidation } from '../src/shared/sale-validation.ts';
 
 async function serve(t: TestContext, routes?: Router, reportError?: ErrorReporter) {
   const server = createApp(routes, reportError).listen(0, '127.0.0.1');
@@ -18,6 +20,22 @@ async function serve(t: TestContext, routes?: Router, reportError?: ErrorReporte
   await once(server, 'listening');
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
+
+test('HTTP conserva el contrato anterior y solo agrega validación comercial segura en códigos permitidos', async t => {
+  const validation: SaleValidation = { phase: 'PREPARE', revisionId: null, observedAt: '2026-11-23T15:00:00.000Z',
+    issues: [{ reason: 'INSUFFICIENT_STOCK', productId: 'abcdef00-0000-0000-0000-000000000001', requested: 5, available: 3 }] };
+  const routes = Router();
+  for (const code of ['SALE_UNAVAILABLE', 'FORBIDDEN', 'NOT_FOUND', 'UNAUTHENTICATED', 'INTERNAL_ERROR'] as const) {
+    routes.get(`/${code}`, () => { throw new HttpError(code, validation); });
+  }
+  routes.get('/legacy', () => { throw new HttpError('SALE_UNAVAILABLE'); });
+  const url = await serve(t, routes, () => undefined);
+  assert.deepEqual((await (await fetch(`${url}/api/SALE_UNAVAILABLE`)).json()).error.validation, validation);
+  for (const path of ['FORBIDDEN', 'NOT_FOUND', 'UNAUTHENTICATED', 'INTERNAL_ERROR', 'legacy']) {
+    const response = await fetch(`${url}/api/${path}`); const body = await response.json();
+    assert.deepEqual(Object.keys(body.error).sort(), ['code', 'message', 'requestId']);
+  }
+});
 
 test('disponibilidad HTTP mínima, sin configuración, caché ni versión del framework', async t => {
   const url = await serve(t);

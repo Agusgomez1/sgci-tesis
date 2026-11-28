@@ -14,6 +14,23 @@ credentials/
 *.pfx
 *.jks
 *.keystore
+# Archivos privados QR/Point, incluso si se copian por error al checkout
+qr.json
+point.json
+receiver.fixture.json
+receipts.jsonl
+receiver.lock
+point-webhook.private.json
+point-receipts.jsonl
+point-receiver.lock
+qr-webhook.private.json
+qr-receipts.jsonl
+qr-receiver.lock
+quick-tunnel.json
+cloudflared.exe
+ngrok.exe
+ngrok.private.json
+ngrok-agent.yml
 
 # Dependencias y caches
 node_modules/

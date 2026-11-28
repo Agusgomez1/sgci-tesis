@@ -1,4 +1,4 @@
-import { cp, mkdir, symlink } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile, symlink } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -11,6 +11,15 @@ try {
   for (const name of ['App.tsx', 'index.ts', 'app.json', 'app.config.cjs', 'metro.config.cjs', 'package.json', 'package-lock.json', 'tsconfig.json', 'src', 'plugins']) {
     await cp(join(source, name), join(destination, name), { recursive: true, errorOnExist: true, force: false });
   }
+  // Keep the client-only shared contract inside the disposable copy, with no dependency on its parent layout.
+  await mkdir(join(destination, 'shared'));
+  await cp(fileURLToPath(new URL('../../backend/src/shared/payments.ts', import.meta.url)), join(destination, 'shared/payments.ts'), { errorOnExist: true, force: false });
+  for (const name of ['sales.ts','SalesScreen.tsx']) {
+    const path = join(destination, 'src', name);
+    await writeFile(path, (await readFile(path, 'utf8')).replaceAll('../../backend/src/shared/payments.ts', '../shared/payments.ts'));
+  }
+  const metro = join(destination, 'metro.config.cjs');
+  await writeFile(metro, (await readFile(metro, 'utf8')).replace('../backend/src/shared', './shared'));
   await symlink(join(source, 'node_modules'), join(destination, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   console.log('Copia Android preparada. Ejecutar prebuild desde la raíz del repositorio y Gradle desde la copia, con las variables de demostración.');
 } catch { console.error('No se pudo preparar Android. Se requiere un directorio nuevo, dependencias instaladas y configuración de demostración.'); process.exitCode = 1; }

@@ -55,12 +55,12 @@ test('códigos de barras con HTTP real, PostgreSQL y permisos mínimos', { timeo
   await owner.query('SELECT sgci.receive_cash_payment($1,$2,$3,true)', [actor,saleId,payment]);
   await owner.query('SELECT sgci.consolidate_cash_sale($1,$2)', [actor,saleId]);
   const commercial = async () => Promise.all(['sales','sale_revisions','sale_lines','payments','stock_movements','refunds']
-    .map(table => owner.query(`SELECT to_jsonb(t) value FROM sgci.${table} t ORDER BY to_jsonb(t)::text`).then(r => r.rows)));
+    .map(table => owner.query(`SELECT to_jsonb(t) value FROM sgci.${table} t ORDER BY to_jsonb(t)::text`).then(r => r.rows.map(row => table === 'payments' ? { value: { provider: null, channel: null, instrument: null, ...row.value } } : table === 'sales' ? { value: { consolidation_validation: null, ...row.value } } : row))));
   const history = await commercial();
 
   await t.test('migración desde 0013 conserva catálogo, sesión, venta, pago y movimientos; repetir no altera datos', async () => {
     const before = (await owner.query('SELECT * FROM sgci.products WHERE id=$1', [legacy])).rows[0];
-    assert.deepEqual(await applyMigrations(owner), ['0014_product_barcodes.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.deepEqual((await owner.query('SELECT * FROM sgci.products WHERE id=$1', [legacy])).rows[0],
       { ...before, barcode: null, barcode_version: '0' });
@@ -228,7 +228,7 @@ test('códigos de barras con HTTP real, PostgreSQL y permisos mínimos', { timeo
   await t.test('consulta fuera de 100 productos sin permisos de escritura ni efectos; historia conserva UUID tras reutilización', async () => {
     await owner.query(`INSERT INTO sgci.products(id,code,name,description,price,minimum_stock)
       SELECT gen_random_uuid(), 'PAG-BARRA-'||n,'Paginado','',1,0 FROM generate_series(1,205) n`);
-    const last = (await owner.query('SELECT id FROM sgci.products ORDER BY id DESC LIMIT 1')).rows[0].id as string;
+    const last = (await owner.query('SELECT id FROM sgci.products WHERE active ORDER BY id DESC LIMIT 1')).rows[0].id as string;
     const p = await result(await edit(await get(last),'ULTIMA-PAGINA'));
     const first = await (await call()).json(); assert.equal(first.products.length,100);
     assert.ok(!first.products.some((row: Product) => row.id===p.id));

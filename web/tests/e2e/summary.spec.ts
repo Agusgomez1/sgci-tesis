@@ -128,16 +128,23 @@ test('sesión vencida oculta el resumen al volver a consultar', async ({ page, c
   expect((await page.request.get('/api/summary?from=2024-02-29&through=2024-02-29')).status()).toBe(401);
 });
 
-test('acceso al bajo stock consulta el saldo actual independientemente del período histórico', async ({ page, credentials }) => {
+test('T73 Resumen no ofrece bajo stock; Stock conserva la consulta actual independiente del período', async ({ page, credentials }) => {
   authData('products'); await login(page, credentials.password); await period(page, '1900-01-01');
   await values(page, '0', 'ARS 0,00', 'ARS 0,00', 'ARS 0,00');
+  await expect(page.getByRole('link', { name: 'Consultar bajo stock actual', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Bajo stock actual', exact: true })).toHaveCount(0);
   const review = (await post(page, `stock/products/${productId}/adjustments`, { count: 2, reason: 'Conteo actual de prueba' })).review;
   await post(page, `stock/adjustments/${review.id}/confirm`, { confirmed: true });
   const requests: string[] = []; page.on('request', request => { if (request.url().includes('/api/')) requests.push(`${request.method()} ${request.url()}`); });
-  await page.getByRole('link', { name: 'Consultar bajo stock actual', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Stock', exact: true }).click();
+  await page.getByRole('link', { name: 'Bajo stock', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Bajo stock actual', exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: '2 unidades', exact: true })).toBeVisible();
-  expect(requests.some(url => url.endsWith('/api/products/low-stock'))).toBe(true); expect(requests.every(url => url.startsWith('GET '))).toBe(true);
+  expect(requests.some(request => {
+    const url = new URL(request.slice(4));
+    return request.startsWith('GET ') && url.pathname === '/api/products/low-stock' && url.searchParams.get('q') === '' &&
+      url.searchParams.get('limit') === '25' && !url.searchParams.has('from') && !url.searchParams.has('through');
+  })).toBe(true); expect(requests.every(url => url.startsWith('GET '))).toBe(true);
   await page.getByRole('link', { name: 'Resumen', exact: true }).click(); await expect(results(page)).toBeVisible();
   await period(page, '1900-01-01'); await values(page, '0', 'ARS 0,00', 'ARS 0,00', 'ARS 0,00');
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { countInput, parseMovementPage, parseReview, todayInBuenosAires, validPeriod } from '../src/api/stock.ts';
+import { countInput, parseMovementPage, parseMovementTablePage, parseReview, todayInBuenosAires, validPeriod } from '../src/api/stock.ts';
 
 const id = '00000000-0000-0000-0000-000000000001';
 const review = { id, product: { id, code: 'P-1', name: 'Producto' }, responsible: { id, username: 'admin', displayName: 'Administrador' },
@@ -42,4 +42,18 @@ test('conteos y períodos válidos, sin redondear y con día de Buenos Aires', (
   for (const [from, through] of [['2023-02-29','2023-03-01'], ['2026-11-10','2026-11-09'], ['0000-01-01','2026-01-01'], ['', '']]) assert.equal(validPeriod(from!, through!), false);
   assert.equal(todayInBuenosAires(new Date('2026-11-09T02:59:59.999Z')), '2026-11-08');
   assert.equal(todayInBuenosAires(new Date('2026-11-09T03:00:00.000Z')), '2026-11-09');
+});
+test('tabla de movimientos valida metadatos, producto y día local de las filas', () => {
+  const movement={id,type:'AJUSTE',product:review.product,responsible:review.responsible,previousStock:7,stock:10,difference:3,
+    stockVersion:'9007199254740993',reason:'Conteo',occurredAt:'2026-11-10T02:59:59.999Z'};
+  const criteria={q:'conteo',limit:25,after:null,from:'2026-11-09',through:'2026-11-09'};
+  const page={movements:[movement],next:null,total:'1',offset:'0',limit:25,query:'conteo'};
+  assert.deepEqual(parseMovementTablePage(page,id,criteria),page);
+  const early = { ...page, movements: [{ ...movement, occurredAt: '0001-01-02T12:00:00.000Z' }] };
+  assert.deepEqual(parseMovementTablePage(early,id,{...criteria,from:'0001-01-02',through:'0001-01-02'}),early);
+  for(const occurredAt of ['2026-11-09T02:59:59.999Z','2026-11-10T03:00:00.000Z'])
+    assert.equal(parseMovementTablePage({...page,movements:[{...movement,occurredAt}]},id,criteria),null);
+  assert.equal(parseMovementTablePage(page,'00000000-0000-0000-0000-000000000002',criteria),null);
+  assert.equal(parseMovementTablePage({...page,total:'0'},id,criteria),null);
+  assert.equal(parseMovementTablePage(page,id,{...criteria,q:'otro'}),null);
 });

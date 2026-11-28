@@ -20,7 +20,7 @@ test('Inicio administrativo ofrece los seis accesos y conserva navegación, tecl
   await page.screenshot({ path: info.outputPath('inicio-admin.png'), fullPage: true });
   for (const [section, heading, ready] of [
     ['Productos', 'Productos', 'Catálogo de productos'],
-    ['Ventas', 'Ventas', 'Historial de ventas'],
+    ['Ventas', 'Nueva venta', 'Compra en preparación'],
     ['Stock', 'Stock', 'Seleccionar producto'],
     ['Cajeros', 'Cajeros', 'Cuentas de Cajeros'],
     ['Gastos', 'Gastos', 'Resultados de gastos'],
@@ -30,8 +30,7 @@ test('Inicio administrativo ofrece los seis accesos y conserva navegación, tecl
     await link.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: heading, exact: true, level: 1 })).toBeVisible();
-    if (section === 'Ventas') await expect(page.getByText('No hay ventas en esta página para el período y estado consultados.', { exact: true })).toBeVisible();
-    else await expect(page.getByRole('region', { name: ready, exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: ready, exact: true })).toBeVisible();
     await expect(navigation.getByRole('link', { name: section, exact: true })).toHaveAttribute('aria-current', 'page');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath(`${section.toLowerCase()}.png`), fullPage: true });
