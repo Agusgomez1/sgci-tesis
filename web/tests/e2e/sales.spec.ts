@@ -1,3 +1,4 @@
+import { addProduct } from './sale-helpers.ts';
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { test, expect, authData } from './fixtures.ts';
@@ -5,7 +6,7 @@ import { todayInBuenosAires } from '../../src/api/stock.ts';
 
 const productId = '00000000-0000-0000-0000-000000000001';
 const headers = { Origin: 'http://127.0.0.1:5179' };
-async function login(page: Page, password: string, username = 'e2e.admin', route = '/#/ventas') {
+async function login(page: Page, password: string, username = 'e2e.admin', route = '/#/ventas/historial') {
   await page.goto(route);
   await expect(page.getByRole('button', { name: 'Ingresar', exact: true })).toBeEnabled();
   await page.getByLabel('Usuario', { exact: true }).fill(username); await page.getByLabel('Contraseña', { exact: true }).fill(password);
@@ -14,13 +15,10 @@ async function login(page: Page, password: string, username = 'e2e.admin', route
 }
 async function newSale(page: Page, quantity = '2') {
   await page.getByRole('button', { name: 'Nueva venta', exact: true }).click();
-  await expect(page.getByLabel('Producto', { exact: true }).locator('option')).toHaveCount(2);
-  await page.getByLabel('Producto', { exact: true }).selectOption(productId);
-  await page.getByLabel('Cantidad a agregar').fill(quantity);
-  await page.getByRole('button', { name: 'Agregar producto', exact: true }).click();
+  await addProduct(page, productId, quantity);
 }
 async function save(page: Page) {
-  await page.getByRole('button', { name: 'Guardar y revisar detalle' }).click();
+  await page.getByRole('button', { name: 'Guardar y revisar' }).click();
   await expect(page.getByLabel(/^Acepto este detalle/)).toBeVisible();
   return page.url().split('/').at(-1)!;
 }
@@ -52,10 +50,13 @@ async function setStock(page: Page, count: number) {
 }
 test.beforeEach(async ({ backend }) => { void backend; });
 
-for (const username of ['e2e.admin', 'e2e.cajero']) test(`venta propia de ${username}: acumulación, recepción explícita y único efecto`, async ({ page, credentials }, info) => {
+for (const { caseId, username, responsible } of [
+  { caseId: 'UI-VEN-01', username: 'e2e.admin', responsible: 'Administrador de prueba' },
+  { caseId: 'UI-VEN-02', username: 'e2e.cajero', responsible: 'Cajero de prueba' },
+]) test(`${caseId} venta propia de ${username}: cobro, stock e historial`, async ({ page, credentials }, info) => {
   authData('products'); await login(page, credentials.password, username); await newSale(page, '1');
-  await page.getByRole('button', { name: 'Agregar producto', exact: true }).click();
-  await expect(page.getByRole('cell', { name: '2 unidades', exact: true })).toBeVisible();
+  await addProduct(page, productId);
+  await expect(page.getByLabel('Cantidad de ACT-01', { exact: true })).toHaveValue('2');
   const id = await save(page); expect(await stock(page)).toBe(7);
   await expect(page.getByRole('button', { name: 'Iniciar cobro en efectivo' })).toBeDisabled();
   await expect(page.getByText('ARS 2.469,00', { exact: true }).first()).toBeVisible();
@@ -66,19 +67,48 @@ for (const username of ['e2e.admin', 'e2e.cajero']) test(`venta propia de ${user
   await page.getByLabel(/^Declaro que recibí/).check();
   await page.getByRole('button', { name: 'Confirmar recepción del efectivo' }).evaluate((b: HTMLButtonElement) => { b.click(); b.click(); });
   await expect(page.getByText(/^Venta confirmada\. El cobro/)).toBeVisible(); expect(sent).toBe(1); expect(await stock(page)).toBe(5);
+  await expect(page.getByText(/^Venta confirmada\. El cobro/)).toHaveClass(/success/);
   const confirmed = await sale(page, id); expect(confirmed.payment.state).toBe('APROBADO'); expect(confirmed.fiscalObligation).toBe('PENDIENTE');
   await expect(page.getByText('Sin comprobante almacenado.', { exact: true })).toBeVisible();
   if (username === 'e2e.admin') expect((await movements(page)).filter(m => m.type === 'VENTA' && m.saleId === id)).toHaveLength(1);
   await page.reload(); await expect(page.getByText(/^Venta confirmada\. El cobro/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('venta-confirmada.png'), fullPage: true });
+
+  const registeredDay = todayInBuenosAires(new Date(confirmed.createdAt));
+  await page.getByRole('link', { name: 'Historial de ventas', exact: true }).click();
+  await expect(page).toHaveURL(/#\/ventas\/historial$/);
+  await page.getByLabel('Desde', { exact: true }).fill(registeredDay);
+  await page.getByLabel('Hasta', { exact: true }).fill(registeredDay);
+  await page.getByLabel('Estado', { exact: true }).selectOption('CONFIRMADA');
+  await page.getByRole('button', { name: 'Consultar ventas', exact: true }).click();
+  await expect(page.getByText(`Consulta aplicada: ${registeredDay} al ${registeredDay} · CONFIRMADA.`, { exact: true })).toBeVisible();
+
+  const detailLink = page.getByRole('link', { name: `Ver venta ${id}`, exact: true });
+  const row = page.getByRole('row').filter({ has: detailLink });
+  await expect(row).toHaveCount(1);
+  for (const name of [responsible, 'CONFIRMADA', 'ARS 2.469,00', 'Efectivo · APROBADO']) {
+    await expect(row.getByRole('cell', { name, exact: true })).toBeVisible();
+  }
+  await row.getByRole('link', { name: `Ver venta ${id}`, exact: true }).click();
+  await expect(page).toHaveURL(url => url.hash === `#/ventas/${id}`);
+  await expect(page.getByText(/^Venta confirmada\. El cobro/)).toBeVisible();
+});
+
+test('T64 pago recibido antes de consolidar muestra advertencia sin declarar confirmación', async ({ page, credentials }) => {
+  authData('products'); await login(page, credentials.password); await newSale(page); const id = await save(page); await start(page);
+  authData('cash-approved-only'); await page.getByRole('button', { name: 'Consultar resultado', exact: true }).click();
+  const warning = page.getByText(/^Pago aprobado, venta pendiente de confirmación comercial/);
+  await expect(warning).toHaveClass(/warning/); await expect(warning).toContainText('No vuelvas a cobrar.');
+  await expect(page.locator('.session-message.success')).toHaveCount(0);
+  expect((await sale(page, id)).state).toBe('PENDIENTE'); expect(await stock(page)).toBe(7);
 });
 
 test('precio cambiado exige nueva revisión y aceptación; desistir conserva pendiente sin cobro', async ({ page, credentials }) => {
   authData('products'); await login(page, credentials.password); await newSale(page); const id = await save(page);
   await changePrice(page, '1500.25');
   await page.getByLabel(/^Acepto este detalle/).check(); await page.getByRole('button', { name: 'Iniciar cobro en efectivo' }).click();
-  await expect(page.getByText(/^El detalle, precio o disponibilidad cambió/)).toBeVisible(); expect((await sale(page, id)).payment).toBeNull();
+  await expect(page.getByText('Revisá estos productos antes de continuar', { exact: true })).toBeVisible(); expect((await sale(page, id)).payment).toBeNull();
   await page.getByRole('button', { name: 'Revisar precios y disponibilidad' }).click();
   await expect(page.getByLabel('Acepto este detalle y el total de ARS 3.000,50.')).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Iniciar cobro en efectivo' })).toBeDisabled();
@@ -90,28 +120,33 @@ test('precio cambiado exige nueva revisión y aceptación; desistir conserva pen
 
 test('edición, cantidades inválidas y agotamiento antes del inicio no cobran ni descuentan', async ({ page, credentials }) => {
   authData('products'); await login(page, credentials.password); await newSale(page);
-  await page.getByLabel('Cantidad a agregar').fill('1.5'); await page.getByRole('button', { name: 'Agregar producto', exact: true }).click();
-  await expect(page.getByText(/^Elegí un producto activo/)).toBeVisible();
+  await page.getByLabel('Cantidad de ACT-01').fill('1.5'); await page.getByLabel('Cantidad de ACT-01').press('Enter');
+  await expect(page.getByText('Ingresá un entero entre 1 y 2147483647.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ir a pagar', exact: true })).toBeDisabled();
+  await page.getByLabel('Cantidad de ACT-01').fill('1'); await page.getByLabel('Cantidad de ACT-01').press('Enter');
   const id = await save(page); await page.getByRole('button', { name: 'Editar productos y cantidades' }).click();
   await page.getByRole('button', { name: 'Quitar ACT-01' }).click();
-  await expect(page.getByRole('button', { name: 'Guardar y revisar detalle' })).toBeDisabled();
-  await expect(page.getByLabel('Producto', { exact: true }).locator('option')).toHaveCount(2);
-  await page.getByLabel('Producto', { exact: true }).selectOption(productId); await page.getByLabel('Cantidad a agregar').fill('3');
-  await page.getByRole('button', { name: 'Agregar producto', exact: true }).click(); await save(page);
+  await expect(page.getByRole('button', { name: 'Guardar y revisar' })).toBeDisabled();
+  await addProduct(page, productId, '3'); await save(page);
   expect((await sale(page, id)).items[0].quantity).toBe(3); await setStock(page, 0);
   await page.getByLabel(/^Acepto este detalle/).check(); await page.getByRole('button', { name: 'Iniciar cobro en efectivo' }).click();
-  await expect(page.getByText(/^El detalle, precio o disponibilidad cambió/)).toBeVisible(); expect((await sale(page, id)).payment).toBeNull();
+  await expect(page.getByText('Revisá estos productos antes de continuar', { exact: true })).toBeVisible(); expect((await sale(page, id)).payment).toBeNull();
   expect((await movements(page)).filter(m => m.type === 'VENTA')).toHaveLength(0);
 });
 
-test('efectivo recibido sin stock queda aprobado y requiere Administrador sin permitir otro cobro', async ({ page, browser, credentials }, info) => {
+test('UI-VEN-06 efectivo recibido sin stock queda aprobado y requiere Administrador sin permitir otro cobro', async ({ page, browser, credentials }, info) => {
   authData('products'); await login(page, credentials.password, 'e2e.cajero'); await newSale(page); const id = await save(page); await start(page);
   const context = await browser.newContext({ baseURL: 'http://127.0.0.1:5179' });
   try {
     const admin = await context.newPage(); await login(admin, credentials.password); await setStock(admin, 0); await receive(page);
-    await expect(page.getByText(/^Pago aprobado, venta pendiente/)).toBeVisible();
+    const warning = page.getByRole('status').filter({ hasText: 'Pago aprobado, venta pendiente' });
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveClass(/warning/); await expect(warning).not.toHaveClass(/success/);
+    await expect(warning).toContainText('Pago aprobado, venta pendiente. Stock insuficiente. Requiere resolución del Administrador. No vuelvas a cobrar.');
     await expect(page.getByRole('button', { name: /Confirmar recepción|Iniciar cobro|Reiterar declaración/ })).toHaveCount(0);
-    expect((await sale(page, id)).consolidation.reason).toBe('INSUFFICIENT_STOCK');
+    const blocked = await sale(page, id);
+    expect(blocked.payment.state).toBe('APROBADO');
+    expect(blocked.consolidation.reason).toBe('INSUFFICIENT_STOCK');
     expect((await movements(admin)).filter(m => m.type === 'VENTA')).toHaveLength(0);
     await page.screenshot({ path: info.outputPath('impedimento-administrativo.png'), fullPage: true });
     await admin.goto(`/#/ventas/${id}`); await expect(admin.getByText(/^Pago aprobado, venta pendiente/)).toBeVisible();
@@ -131,7 +166,7 @@ for (const phase of ['create', 'cash-payment', 'receive']) test(`respuesta perdi
     if (route.request().method() !== 'POST') { await route.continue(); return; }
     requests++; const response = await route.fetch(); expect(response.ok()).toBe(true); await route.abort('failed');
   });
-  if (phase === 'create') await page.getByRole('button', { name: 'Guardar y revisar detalle' }).click();
+  if (phase === 'create') await page.getByRole('button', { name: 'Guardar y revisar' }).click();
   else if (phase === 'cash-payment') { await page.getByLabel(/^Acepto este detalle/).check(); await page.getByRole('button', { name: 'Iniciar cobro en efectivo' }).click(); }
   else await receive(page);
   await expect(page.getByText(/^Resultado sin confirmar/)).toBeVisible(); expect(requests).toBe(1);
@@ -158,6 +193,9 @@ test('historia ajena preservada, filtros, vacío, desconexión y revocación', a
     await other.getByRole('link', { name: 'Historial de ventas', exact: true }).click();
     await other.getByLabel('Estado', { exact: true }).selectOption('CANCELADA'); await other.getByRole('button', { name: 'Consultar ventas' }).click();
     await expect(other.getByText(/^No hay ventas en esta página/)).toBeVisible();
+    await other.getByLabel('Estado', { exact: true }).selectOption('CONFIRMADA');
+    await other.getByRole('button', { name: 'Consultar ventas' }).press('Enter');
+    await expect(other.getByRole('link', { name: `Ver venta ${id}` })).toBeVisible();
     await other.getByLabel('Desde', { exact: true }).fill('2027-01-01'); await other.getByRole('button', { name: 'Consultar ventas' }).click();
     await expect(other.getByText(/^Ingresá un período válido/)).toBeVisible();
     await other.getByLabel('Desde', { exact: true }).fill(todayInBuenosAires()); await other.getByLabel('Estado', { exact: true }).selectOption('');
@@ -181,12 +219,12 @@ test('101 ventas y 101 renglones se consultan sin omisiones ni límite comercial
 
 test('catálogo vacío y errores al preparar conservan cantidades sin simular una venta', async ({ page, credentials }) => {
   await login(page, credentials.password); await page.getByRole('button', { name: 'Nueva venta', exact: true }).click();
-  await expect(page.getByText('No hay productos activos en esta página.')).toBeVisible();
-  authData('products'); await page.getByRole('button', { name: 'Actualizar catálogo' }).click();
-  await expect(page.getByLabel('Producto', { exact: true }).locator('option')).toHaveCount(2);
-  await page.getByLabel('Producto', { exact: true }).selectOption(productId); await page.getByLabel('Cantidad a agregar').fill('8');
-  await page.getByRole('button', { name: 'Agregar producto', exact: true }).click(); await page.getByRole('button', { name: 'Guardar y revisar detalle' }).click();
-  await expect(page.getByText(/^El detalle, precio o disponibilidad cambió/)).toBeVisible(); await expect(page.getByRole('cell', { name: '8 unidades' })).toBeVisible();
+  await page.getByRole('button', { name: 'Buscar producto', exact: true }).click();
+  await expect(page.getByText('No hay productos activos para esta búsqueda.')).toBeVisible();
+  await page.getByLabel('Nombre o código interno').press('Escape');
+  authData('products');
+  await addProduct(page, productId, '8'); await page.getByRole('button', { name: 'Guardar y revisar' }).click();
+  await expect(page.getByText('Revisá estos productos antes de continuar', { exact: true })).toBeVisible(); await expect(page.getByLabel('Cantidad de ACT-01')).toHaveValue('8');
   expect(await stock(page)).toBe(7);
   expect((await page.request.get(`/api/sales/${page.url().split('/').at(-1)}`)).status()).toBe(404);
   await page.goto(`/#/ventas/${randomUUID()}`); await expect(page.getByText('Venta no encontrada.', { exact: true })).toBeVisible();
@@ -290,4 +328,32 @@ test('Administración atiende Cajero desactivado y mantiene originador, sin canc
     const after = await sale(admin, id); expect(after.responsible).toEqual(before.responsible); expect(after.resolution.responsible.username).toBe('e2e.admin');
     expect(after.payment.state).toBe('CANCELADO'); expect(await stock(admin)).toBe(7);
   } finally { await context.close(); }
+});
+
+test('la sesión de Cajero conserva la posición del historial en Mobile al recargar', async ({ page, credentials }) => {
+  await page.setViewportSize({ width: 412, height: 823 });
+  await login(page, credentials.password, 'e2e.cajero');
+  await expect(page.getByRole('heading', { name: 'Historial de ventas' })).toBeVisible();
+
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/auth/session', async route => {
+    await pending;
+    await route.continue();
+  }); // StrictMode may abort the first verification and start another; hold every verification until released.
+
+  const mainTop = () => page.locator('#contenido').evaluate(element => element.getBoundingClientRect().top);
+  let checkingTop: number;
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('status')).toHaveText('Comprobando sesión…');
+    checkingTop = await mainTop();
+  } finally {
+    release();
+  }
+
+  await expect(page.getByRole('heading', { name: 'Historial de ventas' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
+  await expect(page.getByText(/^No hay ventas en esta página/)).toBeVisible();
+  expect(Math.abs(await mainTop() - checkingTop)).toBeLessThan(1);
 });

@@ -1,0 +1,42 @@
+﻿Tabla dependiente,Clave foránea,Tabla referenciada,Clave referenciada,Padres por fila,Hijos por padre (PK/UNIQUE)
+expenses,responsible_id,users,id,1,0..N
+expenses,voided_by,users,id,0..1,0..N
+external_adapter_state,order_id,external_orders,id,1,0..1
+external_checks,order_id,external_orders,id,1,0..N
+external_command_attempts,actor_id,users,id,0..1,0..N
+external_command_attempts,order_id,external_orders,id,1,0..N
+external_dispatch,order_id,external_orders,id,1,0..1
+external_incident_resolutions,actor_id,users,id,1,0..N
+external_incident_resolutions,incident_check_id,external_checks,id,1,0..N
+external_incident_resolutions,order_id,external_incidents,order_id,1,0..1
+external_incident_resolutions,refund_evidence_id,external_refund_evidence,id,1,0..1
+external_incidents,check_id,external_checks,id,1,0..N
+external_incidents,order_id,external_orders,id,1,0..1
+external_occupancy,order_id,external_orders,id,1,0..1
+external_orders,payment_id,payments,id,1,0..1
+external_poll_schedule,order_id,external_orders,id,1,0..1
+external_reconciliation,first_check_id,external_checks,id,1,0..N
+external_reconciliation,order_id,external_orders,id,1,0..1
+external_refund_evidence,command_id,external_command_attempts,id,1,0..1
+external_refund_evidence,incident_check_id,external_checks,id,1,0..N
+external_refund_evidence,order_id,external_incidents,order_id,1,0..N
+payments,responsible_id,users,id,1,0..N
+payments,sale_id,sales,id,1,0..1
+payments,"sale_id, revision_id",sale_revisions,"sale_id, id",1,0..1
+refunds,payment_id,payments,id,1,0..1
+refunds,responsible_id,users,id,1,0..N
+refunds,sale_id,sales,id,1,0..1
+sale_lines,product_id,products,id,1,0..N
+sale_lines,revision_id,sale_revisions,id,1,0..N
+sale_revisions,sale_id,sales,id,1,0..N
+sales,"id, current_revision_id",sale_revisions,"sale_id, id",1,0..1
+sales,resolution_refund_id,refunds,id,0..1,0..N
+sales,resolved_by,users,id,0..1,0..N
+sales,responsible_id,users,id,1,0..N
+sessions,user_id,users,id,1,0..N
+stock_adjustments,product_id,products,id,1,0..N
+stock_adjustments,responsible_id,users,id,1,0..N
+stock_movements,adjustment_id,stock_adjustments,id,0..1,0..N
+stock_movements,product_id,products,id,1,0..N
+stock_movements,responsible_id,users,id,1,0..N
+stock_movements,sale_id,sales,id,0..1,0..N

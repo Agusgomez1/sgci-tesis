@@ -1,0 +1,28 @@
+Resultados del corte 79c83e87a747a0d04eb9cbd057187341b4f7682f · Node 24.16.0 / PostgreSQL 18.4
+Backend unitario
+SHA-256 del registro de origen aa400033bc95225b071ee1f4edd316cdbdcf272fcfcc5b3afda82e7a6228b585
+ℹ tests 313
+ℹ suites 0
+ℹ pass 313
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1797.5674
+PostgreSQL: reconciliation, adapter-commands, adapter-migration, external-payments, external-recovery, cash
+SHA-256 del registro de origen 02f08d094e85cd4517b178b37c00b7e22afa80fc5817539d82a42a2c67fc5e6e
+ℹ tests 110
+ℹ suites 0
+ℹ pass 110
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 19416.9127
+
+Ensayo Android de la entrega sobre el mismo SHA de producto
+APK release x86_64, firma v2, emulador Android 16/API 36.
+SHA-256 del APK: 3516e4ac110f088543f153bd9c636de49fd1280320b6e130952b6d1c4df50544
+Instalación limpia y arranque en frío: conformes. Autenticación por HTTPS con admin.demo: conforme.
+Producto A105-REV-01 creado en Web y consultado en el detalle Android: código, nombre, precio ARS 123,45, stock 0 y mínimo 2 conformes.
+Cierre de sesión y reapertura: se exige ingreso. Entorno aislado detenido. Alcance limitado a esta instalación.

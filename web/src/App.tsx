@@ -22,7 +22,7 @@ export function App() {
     <a className="skip-link" href="#contenido" onClick={event => {
       event.preventDefault(); document.getElementById('contenido')?.focus();
     }}>Saltar al contenido</a>
-    <header className="header"><div className="header-inner">
+    <header className="header"><div className={route.startsWith('#/ventas') && state?.kind === 'checking' ? 'header-inner sales-session-check' : 'header-inner'}>
       <a className="brand" href="#/" aria-label="SGCI, inicio"><span className="brand-mark" aria-hidden="true">S</span><span>SGCI<small>Gestión comercial</small></span></a>
       <nav aria-label="Navegación principal">
         <a href="#/" aria-current={route === '#/' ? 'page' : undefined}>Inicio</a>

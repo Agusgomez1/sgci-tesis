@@ -6,16 +6,20 @@ import { chromium, expect } from '../../web/node_modules/@playwright/test/index.
 
 const [configDir, chromeProfile, edgeProfile] = process.argv.slice(2);
 const credentials = parseEnv(await readFile(join(configDir, 'administrator.env'), 'utf8'));
+const backend = parseEnv(await readFile(join(configDir, 'backend.env'), 'utf8'));
+const origin = backend.AUTH_WEB_ORIGIN;
+assert.equal(origin, `https://localhost:${backend.PORT}`);
 const code = `DEMO-${Date.now()}`; const name = 'Producto de demostración TLS';
 const results = [];
 for (const [channel, profile] of [['chrome', chromeProfile], ['msedge', edgeProfile]]) {
   const marker = JSON.parse(await readFile(join(profile, 'sgci-demo-profile.json'), 'utf8'));
   assert.equal(marker.channel, channel);
+  assert.equal(marker.origin ?? 'https://localhost:3443', origin);
   const context = await chromium.launchPersistentContext(resolve(profile), { channel, headless: true, chromiumSandbox: true });
   try {
     for (const width of [1366, 1920]) {
       const page = await context.newPage(); await page.setViewportSize({ width, height: width === 1366 ? 768 : 1080 });
-      const response = await page.goto('https://localhost:3443');
+      const response = await page.goto(origin);
       const security = await response.securityDetails(); assert.match(security.protocol, /^TLS 1\.[23]$/);
       assert.equal(await page.evaluate(() => window.isSecureContext), true);
       await page.getByLabel('Usuario', { exact: true }).fill(credentials.SGCI_ADMIN_USERNAME);

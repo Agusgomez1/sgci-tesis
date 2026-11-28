@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { expenseInput, parseExpense, parseExpensePage } from '../src/api/expenses.ts';
+import { expenseInput, parseExpense, parseExpensePage, parseExpenseTablePage } from '../src/api/expenses.ts';
+import type { TableCriteria } from '../src/table-criteria.ts';
 import { displayPrice } from '../src/api/products.ts';
 
 const id = '00000000-0000-0000-0000-000000000001';
@@ -34,4 +35,19 @@ test('listado de gastos rechaza páginas duplicadas, excesivas y cursores invál
   for (const value of [null, {}, { expenses: [expense] }, { expenses: [expense, expense], next: null },
     { expenses: [], next: 'cursor' }, { expenses: [expense], next: 'bad cursor' },
     { expenses: Array(101).fill(expense), next: null }]) assert.equal(parseExpensePage(value), null);
+});
+test('tabla de gastos valida metadatos, estado, fechas DATE y orden histórico', () => {
+  const criteria: TableCriteria = { q:' cafe ', limit:25, after:null, from:'2024-02-01', through:'2024-02-29', state:'VIGENTE' };
+  const result={expenses:[expense],next:null,total:'1',offset:'0',limit:25,query:'cafe'};
+  assert.deepEqual(parseExpenseTablePage(result,criteria),result);
+  for(const patch of [{query:'otra'},{limit:100},{total:'2'},{offset:'1'},{next:'cursor'},
+    {expenses:[{...expense,spentOn:'2024-03-01'}]}, {expenses:[{...expense,state:'BAJA',void:{registeredAt:expense.registeredAt,responsible:actor}}]}])
+    assert.equal(parseExpenseTablePage({...result,...patch},criteria),null);
+  const second={...expense,id:'00000000-0000-0000-0000-000000000002'};
+  assert.ok(parseExpenseTablePage({...result,expenses:[second,expense],total:'2'},criteria));
+  assert.equal(parseExpenseTablePage({...result,expenses:[expense,second],total:'2'},criteria),null);
+  const older={...second,spentOn:'2024-02-01'};
+  assert.ok(parseExpenseTablePage({...result,expenses:[expense,older],total:'2'},criteria));
+  assert.equal(parseExpenseTablePage({...result,expenses:[older,expense],total:'2'},criteria),null);
+  for(const date of ['0001-01-01','9999-12-31'])assert.ok(parseExpenseTablePage({...result,expenses:[{...expense,spentOn:date}]},{...criteria,from:date,through:date}));
 });

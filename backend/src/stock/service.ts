@@ -6,6 +6,7 @@ import { businessDayBounds } from '../db/dates.ts';
 import { HttpError } from '../http/errors.ts';
 import { productId } from '../products/service.ts';
 import { validateDateRange } from '../shared/dates.ts';
+import { descriptiveText, tableCursor, tablePosition, tableQuery } from '../shared/table-query.ts';
 
 interface Review {
   id: string; product_id: string; responsible_id: string; product_code: string; product_name: string;
@@ -38,6 +39,23 @@ export function movementFilter(query: Record<string, unknown>) {
     throw new HttpError('INVALID_INPUT');
   }
   return { from: query.from as string, through: query.through as string, after: after as string | undefined };
+}
+export function movementTableFilter(id: string, query: Record<string, unknown>) {
+  if (Object.keys(query).some(key => !['from', 'through', 'after', 'q', 'limit'].includes(key))) throw new HttpError('INVALID_INPUT');
+  const { from, through } = movementFilter({ from: query.from, through: query.through });
+  const { term, limit } = tableQuery(query);
+  const scope = ['movements', id.toLowerCase(), from, through, term, limit];
+  const position = tablePosition(query.after, scope);
+  if (position && position.length !== 1) throw new HttpError('INVALID_INPUT');
+  const after = position ? movementFilter({ from, through, after: position[0] }).after! : null;
+  return { from, through, term, limit, scope, after };
+}
+function presentMovement(row: Movement) {
+  return { id: row.id, type: row.type, ...(row.type === 'VENTA' ? { saleId: row.sale_id } : {}),
+    product: { id: row.product_id, code: row.product_code, name: row.product_name },
+    responsible: { id: row.responsible_id, username: row.username, displayName: row.display_name },
+    difference: row.difference, previousStock: row.previous_stock, stock: row.stock, stockVersion: row.stock_version,
+    reason: row.reason, occurredAt: row.occurred_at };
 }
 function presentReview(row: Review) {
   const difference = row.counted_stock - row.previous_stock;
@@ -92,17 +110,39 @@ export class StockService {
   async history(principal: Principal, value: unknown, query: Record<string, unknown>) {
     authorize(principal, 'stock.history');
     const id = productId(value);
+    if (query.q !== undefined || query.limit !== undefined) return this.historyTable(id, query);
     const filter = movementFilter(query);
     if (!(await this.pool.query('SELECT 1 FROM sgci.products WHERE id=$1', [id])).rowCount) throw new HttpError('NOT_FOUND');
     const bounds = await businessDayBounds(this.pool, filter.from, filter.through);
     const { rows } = await this.pool.query<Movement>(`SELECT * FROM sgci.stock_movements WHERE product_id=$1
       AND occurred_at >= $2 AND occurred_at < $3 AND ($4::bigint IS NULL OR stock_version < $4)
       ORDER BY stock_version DESC LIMIT 101`, [id, bounds.start, bounds.endExclusive, filter.after ?? null]);
-    const movements = rows.slice(0, 100).map(row => ({ id: row.id, type: row.type, ...(row.type === 'VENTA' ? { saleId: row.sale_id } : {}),
-      product: { id: row.product_id, code: row.product_code, name: row.product_name },
-      responsible: { id: row.responsible_id, username: row.username, displayName: row.display_name },
-      difference: row.difference, previousStock: row.previous_stock, stock: row.stock, stockVersion: row.stock_version,
-      reason: row.reason, occurredAt: row.occurred_at }));
+    const movements = rows.slice(0, 100).map(presentMovement);
     return { movements, next: rows.length > 100 ? movements.at(-1)!.stockVersion : null };
+  }
+  private async historyTable(id: string, query: Record<string, unknown>) {
+    const filter = movementTableFilter(id, query);
+    if (!(await this.pool.query('SELECT 1 FROM sgci.products WHERE id=$1', [id])).rowCount) throw new HttpError('NOT_FOUND');
+    const bounds = await businessDayBounds(this.pool, filter.from, filter.through);
+    // All searchable identities are the immutable snapshots in each movement.
+    // No join to the current user or product can rewrite historical attribution.
+    const { rows } = await this.pool.query<Movement & { filtered_total: string; page_offset: string }>(`
+      WITH filtered AS MATERIALIZED (
+        SELECT id, stock_version FROM sgci.stock_movements WHERE product_id=$1
+          AND occurred_at >= $2 AND occurred_at < $3
+          AND ($4::text = '' OR strpos(${descriptiveText('reason')},${descriptiveText('$4::text')}) > 0
+            OR strpos(${descriptiveText('type')},${descriptiveText('$4::text')}) > 0
+            OR strpos(${descriptiveText('username')},${descriptiveText('$4::text')}) > 0
+            OR strpos(${descriptiveText('display_name')},${descriptiveText('$4::text')}) > 0)
+      ), meta AS (
+        SELECT count(*)::text filtered_total, count(*) FILTER (WHERE stock_version >= $5::bigint)::text page_offset FROM filtered
+      ), page AS (
+        SELECT id FROM filtered WHERE ($5::bigint IS NULL OR stock_version < $5) ORDER BY stock_version DESC LIMIT $6
+      ), details AS (SELECT m.* FROM sgci.stock_movements m JOIN page USING (id))
+      SELECT details.*,meta.* FROM meta LEFT JOIN details ON true ORDER BY details.stock_version DESC`,
+    [id, bounds.start, bounds.endExclusive, filter.term, filter.after, filter.limit + 1]);
+    const movements = rows.filter(row => row.id !== null).slice(0, filter.limit).map(presentMovement);
+    return { movements, next: rows.length > filter.limit ? tableCursor(filter.scope, [movements.at(-1)!.stockVersion]) : null,
+      query: filter.term, limit: filter.limit, total: rows[0]!.filtered_total, offset: rows[0]!.page_offset };
   }
 }

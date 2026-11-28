@@ -2,6 +2,8 @@ import { requestJson } from './http.ts';
 import { readSessionBase } from './session.ts';
 import { parseProductPage } from './products.ts';
 import type { ProductPage, ProductResult } from './products.ts';
+import { tableMetadata, tableParameters } from '../table-criteria.ts';
+import type { TableCriteria, TableMetadata } from '../table-criteria.ts';
 
 export interface StockReview {
   id: string; product: { id: string; code: string; name: string };
@@ -15,6 +17,7 @@ export interface Movement {
   previousStock: number; difference: number; stock: number; stockVersion: string; reason: string; occurredAt: string;
 }
 export interface MovementPage { movements: Movement[]; next: string | null }
+export interface MovementTablePage extends MovementPage, TableMetadata {}
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const units = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 2147483647;
 const version = (v: unknown): v is string => typeof v === 'string' && /^(0|[1-9]\d{0,18})$/.test(v) && BigInt(v) <= 9223372036854775807n;
@@ -54,6 +57,16 @@ export function parseMovementPage(value: unknown, productId: string): MovementPa
   if (p.next !== null && p.next !== p.movements.at(-1)?.stockVersion) return null;
   return p as MovementPage;
 }
+export function parseMovementTablePage(value: unknown, productId: string, criteria: TableCriteria): MovementTablePage | null {
+  if (!value || typeof value !== 'object' || !criteria.from || !criteria.through || !validPeriod(criteria.from, criteria.through)) return null;
+  const parsed = parseMovementPage({ ...value, next: null }, productId);
+  if (!parsed || parsed.movements.some(m => {
+    const day = todayInBuenosAires(new Date(m.occurredAt));
+    return day < criteria.from! || day > criteria.through!;
+  })) return null;
+  const metadata = tableMetadata(value, criteria, parsed.movements.length);
+  return metadata ? { movements: parsed.movements, ...metadata } : null;
+}
 export function countInput(count: string, reason: string) {
   if (!/^\d+$/.test(count) || !units(Number(count)) || !reason.trim() || [...reason.trim()].length > 1000 || reason.includes('\0')) return null;
   return { count: Number(count), reason: reason.trim() };
@@ -67,7 +80,7 @@ export function validPeriod(from: string, through: string): boolean {
 }
 export function todayInBuenosAires(instant = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(instant);
-  return ['year', 'month', 'day'].map(type => parts.find(p => p.type === type)!.value).join('-');
+  return ['year', 'month', 'day'].map(type => parts.find(p => p.type === type)!.value.padStart(type === 'year' ? 4 : 2, '0')).join('-');
 }
 export const displayStockTime = (value: string) => new Intl.DateTimeFormat('es-AR', {
   timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'medium', hour12: false,
@@ -92,5 +105,12 @@ export async function movements(productId: string, from: string, through: string
   const result = await requestJson(url(`/stock/products/${productId}/movements?${query}`), { credentials: 'same-origin' }, { signal });
   if (result.kind !== 'data') return result;
   const value = parseMovementPage(result.value, productId);
+  return value ? { kind: 'data', value } : { kind: 'invalid-response' };
+}
+export async function movementTable(productId: string, criteria: TableCriteria, signal: AbortSignal): Promise<ProductResult<MovementTablePage>> {
+  const query = tableParameters(criteria); query.set('from', criteria.from ?? ''); query.set('through', criteria.through ?? '');
+  const result = await requestJson(url(`/stock/products/${productId}/movements?${query}`), { credentials: 'same-origin' }, { signal });
+  if (result.kind !== 'data') return result;
+  const value = parseMovementTablePage(result.value, productId, criteria);
   return value ? { kind: 'data', value } : { kind: 'invalid-response' };
 }

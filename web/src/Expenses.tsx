@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { expenseInput, listExpenses, requestExpense } from './api/expenses.ts';
-import type { Expense, ExpenseFilter, ExpenseInput, ExpensePage } from './api/expenses.ts';
+import { expenseInput, expenseTable, requestExpense } from './api/expenses.ts';
+import type { Expense, ExpenseFilter, ExpenseInput, ExpenseTablePage } from './api/expenses.ts';
 import { displayPrice } from './api/products.ts';
 import { displayStockTime, todayInBuenosAires, uuidPattern, validPeriod } from './api/stock.ts';
 import type { SessionStore } from './session.ts';
+import { TableControls, TablePages, useTableCriteria } from './TableControls.tsx';
+import type { TableCriteria } from './table-criteria.ts';
 
 const newExpense = () => { window.location.hash = `#/gastos/nuevo/${crypto.randomUUID()}`; };
 const displayDay = (value: string) => value.split('-').reverse().join('/');
@@ -15,47 +17,49 @@ export function Expenses({ route, store }: { route: string; store: SessionStore 
   return <ExpenseRecord id={match[2]!} isNew={!!match[1]} store={store} />;
 }
 function ExpenseList({ store }: { store: SessionStore }) {
-  const [draft, setDraft] = useState<ExpenseFilter>(() => ({ from: todayInBuenosAires().slice(0, 8) + '01', through: todayInBuenosAires(), state: '' }));
-  const [query, setQuery] = useState<{ filter: ExpenseFilter; after: string | null }>(() => ({ filter: draft, after: null }));
-  const [page, setPage] = useState<ExpensePage | null>(null);
+  const { criteria, setCriteria, waiting, valid } = useTableCriteria(store, 'expenses',
+    () => ({ q: '', limit: 25, after: null, from: todayInBuenosAires().slice(0, 8) + '01', through: todayInBuenosAires(), state: '' }));
+  const periodValid = validPeriod(criteria.from ?? '', criteria.through ?? '');
+  const [received, setReceived] = useState<{ criteria: TableCriteria; page: ExpenseTablePage } | null>(null);
+  const page = received?.criteria === criteria && valid && periodValid && !waiting ? received.page : null;
+  const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   useEffect(() => {
-    const controller = new AbortController(); setLoading(true); setPage(null); setMessage('');
-    void listExpenses(query.filter, query.after, controller.signal).then(result => {
+    const controller = new AbortController(); setReceived(null); setMessage('');
+    if (!valid || !periodValid || waiting) { setLoading(false); return () => controller.abort(); }
+    setLoading(true);
+    void expenseTable(criteria, controller.signal).then(result => {
       if (controller.signal.aborted) return;
       setLoading(false);
-      if (result.kind === 'data') setPage(result.value);
+      if (result.kind === 'data') setReceived({ criteria, page: result.value });
       else if (result.kind === 'http-error' && [401, 403].includes(result.status)) store.suspend(accessMessage);
       else setMessage('No pudimos actualizar los gastos. No se muestran resultados anteriores como actuales. Volvé a consultar.');
     });
     return () => controller.abort();
-  }, [query, store]);
+  }, [criteria, store, waiting, valid, periodValid, reload]);
   return <>
     <div className="page-heading"><p className="eyebrow">Administración</p><h1>Gastos</h1><p>Registrá gastos y consultá su historia. Para corregir un gasto, dalo de baja y, si corresponde, realizá una nueva carga.</p></div>
     <button onClick={newExpense}>Nuevo gasto</button>
-    <form className="stock-filters" onSubmit={event => {
-      event.preventDefault();
-      if (!validPeriod(draft.from, draft.through)) { setPage(null); setMessage('Revisá el período: fechas válidas y desde no posterior a hasta.'); return; }
-      setQuery({ filter: { ...draft }, after: null });
-    }}>
-      <label>Desde<input type="date" required min="0001-01-01" max="9999-12-31" value={draft.from} onChange={event => setDraft({ ...draft, from: event.target.value })} /></label>
-      <label>Hasta<input type="date" required min="0001-01-01" max="9999-12-31" value={draft.through} onChange={event => setDraft({ ...draft, through: event.target.value })} /></label>
-      <div className="sale-filter"><label htmlFor="expense-state">Estado</label><select id="expense-state" value={draft.state} onChange={event => setDraft({ ...draft, state: event.target.value as ExpenseFilter['state'] })}>
+    <form className="stock-filters" noValidate onSubmit={event => { event.preventDefault(); setReload(value => value + 1); }}>
+      <label>Desde<input type="date" required min="0001-01-01" max="9999-12-31" value={criteria.from} onChange={event => setCriteria({ ...criteria, from: event.target.value, after: null })} /></label>
+      <label>Hasta<input type="date" required min="0001-01-01" max="9999-12-31" value={criteria.through} onChange={event => setCriteria({ ...criteria, through: event.target.value, after: null })} /></label>
+      <div className="sale-filter"><label htmlFor="expense-state">Estado</label><select id="expense-state" value={criteria.state} onChange={event => setCriteria({ ...criteria, state: event.target.value as ExpenseFilter['state'], after: null })}>
         <option value="">Todos</option><option value="VIGENTE">Vigentes</option><option value="BAJA">Dados de baja</option>
       </select></div><button type="submit" disabled={loading}>Consultar gastos</button>
     </form>
+    <TableControls criteria={criteria} change={setCriteria} help="Concepto, nombre o usuario del responsable original. Se combina con fecha del gasto y estado." />
+    {!periodValid && <p role="alert" className="session-message">Revisá el período: fechas válidas y desde no posterior a hasta.</p>}
     {message && <p role="alert" className="session-message">{message}</p>}
-    {loading ? <p role="status">Consultando gastos…</p> : page && <section className="product-panel" aria-label="Resultados de gastos">
-      <p>Fecha del gasto: {displayDay(query.filter.from)} al {displayDay(query.filter.through)}, ambos días incluidos. Estado: {query.filter.state === 'BAJA' ? 'dados de baja' : query.filter.state === 'VIGENTE' ? 'vigentes' : 'todos'}.</p>
-      {page.expenses.length === 0 ? <p>No hay gastos para este período y estado.</p> : <div className="table-scroll"><table className="product-table">
+    {valid && periodValid && (loading || waiting) ? <p role="status">Consultando gastos…</p> : page && <section className="product-panel" aria-label="Resultados de gastos">
+      <p>Fecha del gasto: {displayDay(criteria.from!)} al {displayDay(criteria.through!)}, ambos días incluidos. Estado: {criteria.state === 'BAJA' ? 'dados de baja' : criteria.state === 'VIGENTE' ? 'vigentes' : 'todos'}.</p>
+      {page.expenses.length === 0 ? <p>No hay gastos para esta búsqueda, período y estado.</p> : <div className="table-scroll" tabIndex={0} role="region" aria-label="Filas de gastos"><table className="product-table filtered-product-table">
         <thead><tr><th scope="col">Fecha del gasto</th><th scope="col">Concepto</th><th scope="col">Importe</th><th scope="col">Responsable</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
         <tbody>{page.expenses.map(expense => <tr key={expense.id}><td>{displayDay(expense.spentOn)}</td><td>{expense.concept}</td>
           <td className="product-price">{displayPrice(expense.amount)}</td><td>{expense.responsible.displayName} ({expense.responsible.username})</td><td><span className={expense.state === 'BAJA' ? 'label inactive' : 'label'}>{expense.state === 'BAJA' ? 'Dado de baja' : 'Vigente'}</span></td>
           <td><a href={`#/gastos/${expense.id}`} aria-label={`Ver gasto ${expense.concept}`}>Ver detalle</a></td></tr>)}</tbody>
       </table></div>}
-      <div className="product-toolbar"><button className="secondary" disabled={!query.after} onClick={() => setQuery({ ...query, after: null })}>Primera página</button>
-        <span>Hasta 100 gastos por página</span><button className="secondary" disabled={!page.next} onClick={() => setQuery({ ...query, after: page.next })}>Siguiente página</button></div>
+      <TablePages criteria={criteria} change={setCriteria} page={page} length={page.expenses.length} />
     </section>}
   </>;
 }

@@ -1,3 +1,4 @@
+import { addProduct } from './sale-helpers.ts';
 import type { Page } from '@playwright/test';
 import { test, expect, authData } from './fixtures.ts';
 import { todayInBuenosAires } from '../../src/api/stock.ts';
@@ -5,7 +6,7 @@ import { todayInBuenosAires } from '../../src/api/stock.ts';
 const productId = '00000000-0000-0000-0000-000000000001';
 const headers = { Origin: 'http://127.0.0.1:5179' };
 async function login(page: Page, password: string, username = 'e2e.admin') {
-  await page.goto('/#/ventas'); await page.getByLabel('Usuario', { exact: true }).fill(username);
+  await page.goto('/#/ventas/historial'); await page.getByLabel('Usuario', { exact: true }).fill(username);
   await page.getByLabel('Contraseña', { exact: true }).fill(password); await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Historial de ventas', exact: true })).toBeVisible();
 }
@@ -15,10 +16,8 @@ async function read(page: Page, id: string) {
 async function stock(page: Page) { return (await (await page.request.get(`/api/products/${productId}`)).json()).product.stock; }
 async function prepare(page: Page, confirmed = false) {
   await page.getByRole('button', { name: 'Nueva venta', exact: true }).click();
-  await expect(page.getByLabel('Producto', { exact: true }).locator('option')).toHaveCount(2);
-  await page.getByLabel('Producto', { exact: true }).selectOption(productId); await page.getByLabel('Cantidad a agregar').fill('2');
-  await page.getByRole('button', { name: 'Agregar producto', exact: true }).click();
-  await page.getByRole('button', { name: 'Guardar y revisar detalle' }).click(); await page.getByLabel(/^Acepto este detalle/).check();
+  await addProduct(page, productId, '2');
+  await page.getByRole('button', { name: 'Guardar y revisar' }).click(); await page.getByLabel(/^Acepto este detalle/).check();
   const id = page.url().split('/').at(-1)!;
   await page.getByRole('button', { name: 'Iniciar cobro en efectivo', exact: true }).click();
   await expect(page.getByLabel(/^Declaro que recibí/)).toBeVisible();

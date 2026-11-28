@@ -5,6 +5,8 @@ import type { Principal } from '../auth/identity.ts';
 import { HttpError } from '../http/errors.ts';
 import { formatArs, parseArs } from '../shared/money.ts';
 import { barcodeValue, barcodeVersion } from './barcode.ts';
+import { productSearch, productSearchCursor } from './search.ts';
+import { descriptiveText, tableCursor, tablePosition, tableQuery } from '../shared/table-query.ts';
 
 const columns = 'id, code, name, description, price, minimum_stock AS "minimumStock", stock, active, barcode, barcode_version AS "barcodeVersion"';
 interface Product {
@@ -87,6 +89,50 @@ export class ProductService {
       WHERE id=$1 AND ($2::boolean OR active)`, [productId(value), principal.role === 'ADMINISTRADOR']);
     if (!rows[0]) throw new HttpError('NOT_FOUND');
     return present(rows[0]);
+  }
+  async listPage(principal: Principal, query: Record<string, unknown>, lowStock = false) {
+    authorize(principal, lowStock ? 'stock.low' : 'products.read');
+    if (Object.keys(query).some(key => !['after', 'q', 'limit'].includes(key))) throw new HttpError('INVALID_INPUT');
+    if (query.q === undefined && query.limit === undefined) return this.list(principal, query.after, lowStock);
+    const { term, limit } = tableQuery(query);
+    const all = principal.role === 'ADMINISTRADOR';
+    const scope = ['products', lowStock, all, term, limit];
+    const position = tablePosition(query.after, scope);
+    if (position && position.length !== 1) throw new HttpError('INVALID_INPUT');
+    const after = position ? productId(position[0]).toLowerCase() : null;
+    // Count, position and rows share one PostgreSQL statement snapshot. The cursor
+    // restricts only the page, never the total authorized result.
+    const { rows } = await this.pool.query<Product & { filtered_total: string; page_offset: string }>(`
+      WITH filtered AS MATERIALIZED (
+        SELECT id FROM sgci.products WHERE ($1::boolean OR active)
+          AND (NOT $2::boolean OR (active AND stock <= minimum_stock))
+          AND ($3::text = '' OR strpos(${descriptiveText('name')}, ${descriptiveText('$3::text')}) > 0
+            OR strpos(${descriptiveText('description')}, ${descriptiveText('$3::text')}) > 0
+            OR strpos(lower(code), lower($3)) > 0 OR strpos(lower(barcode), lower($3)) > 0)
+      ), meta AS (
+        SELECT count(*)::text filtered_total, count(*) FILTER (WHERE id <= $4::uuid)::text page_offset FROM filtered
+      ), page AS (
+        SELECT id FROM filtered WHERE ($4::uuid IS NULL OR id > $4) ORDER BY id LIMIT $5
+      ), details AS (SELECT ${columns} FROM sgci.products JOIN page USING (id))
+      SELECT details.*, meta.* FROM meta LEFT JOIN details ON true ORDER BY details.id`, [all, lowStock, term, after, limit + 1]);
+    const products = rows.filter(row => row.id !== null).slice(0, limit).map(row => {
+      const { filtered_total, page_offset, ...product } = row;
+      void filtered_total; void page_offset;
+      return present(product);
+    });
+    return { products, next: rows.length > limit ? tableCursor(scope, [products.at(-1)!.id]) : null,
+      total: rows[0]!.filtered_total, offset: rows[0]!.page_offset, limit, query: term };
+  }
+  async search(principal: Principal, query: Record<string, unknown>) {
+    authorize(principal, 'products.read');
+    const { term, after } = productSearch(query);
+    // Literal substring, not SQL wildcards. UUID order survives editable names/codes.
+    const { rows } = await this.pool.query<Product>(`SELECT ${columns} FROM sgci.products
+      WHERE active AND ($1::uuid IS NULL OR id > $1)
+        AND (strpos(lower(name),lower($2)) > 0 OR strpos(lower(code),lower($2)) > 0)
+      ORDER BY id LIMIT 101`, [after, term]);
+    const products = rows.slice(0, 100).map(present);
+    return { products, query: term, next: rows.length > 100 ? productSearchCursor(term, products.at(-1)!.id) : null };
   }
   async create(principal: Principal, body: unknown) {
     authorize(principal, 'products.manage');

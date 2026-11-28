@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test as base } from '@playwright/test';
 
 // Only starts/stops the child created here; never stops an existing backend.
-export function authData(action: 'prepare' | 'deactivate' | 'expire-idle' | 'expire-absolute' | 'products' | 'products-pages' | 'hide-product' | 'stock-history' | 'sales-pages' | 'sale-lines' | 'expenses-pages' | 'expenses-total') {
+export function authData(action: 'external-payments' | 'prepare' | 'deactivate' | 'expire-idle' | 'expire-absolute' | 'products' | 'products-pages' | 'products-search' | 'products-tables' | 'hide-product' | 'stock-history' | 'stock-tables' | 'sales-pages' | 'sale-lines' | 'cash-approved-only' | 'expenses-pages' | 'expense-tables' | 'expenses-total') {
   return execFileSync(process.execPath, [fileURLToPath(new URL('./auth-database.mjs', import.meta.url)), action],
     { encoding: 'utf8', windowsHide: true, timeout: 15000 });
 }
@@ -23,7 +23,16 @@ export const test = base.extend<{ backend: { stop: () => Promise<void> }; creden
       env: { ...process.env, NODE_ENV: 'test', HOST: '127.0.0.1', PORT: '3187', AUTH_WEB_ORIGIN: 'http://127.0.0.1:5179' },
       stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
     });
+    let stopping = false;
+    let unexpectedExit: Error | undefined;
+    child.once('exit', (code, signal) => {
+      if (!stopping) {
+        unexpectedExit = new Error(`La API de pruebas terminó antes del cierre: code=${code}, signal=${signal}.`);
+        console.error(unexpectedExit.message);
+      }
+    });
     const stop = async () => {
+      stopping = true;
       if (child.exitCode !== null || child.signalCode !== null) return;
       const exited = once(child, 'exit');
       child.kill();
@@ -38,6 +47,7 @@ export const test = base.extend<{ backend: { stop: () => Promise<void> }; creden
       if (!response.ok() || (await response.json()).status !== 'ok') throw new Error('El backend real no está disponible.');
       await provide({ stop });
     } finally { await stop(); }
+    if (unexpectedExit) throw unexpectedExit;
   },
 });
 export { expect } from '@playwright/test';

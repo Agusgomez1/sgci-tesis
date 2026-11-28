@@ -162,14 +162,16 @@ test('historial con períodos válidos, vacío, páginas y conservación del pro
   await expect(page.getByText('No hay movimientos para este producto y período.', { exact: true })).toBeVisible();
   const day = todayInBuenosAires(); await page.getByLabel('Desde', { exact: true }).fill(day); await page.getByLabel('Hasta', { exact: true }).fill(day);
   await page.getByRole('button', { name: 'Consultar movimientos', exact: true }).click();
+  await expect(page.locator('tbody tr')).toHaveCount(25);
+  await page.getByLabel('Registros por página', { exact: true }).selectOption('100');
   await expect(page.locator('tbody tr')).toHaveCount(100);
   await expect(page.getByRole('cell', { name: /Conteo histórico 101/ })).toBeVisible();
   await expect(page.getByRole('cell', { name: /Producto activo/ })).toHaveCount(100);
   await expect(page.getByRole('cell', { name: /Nombre actualizado/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Siguiente página de movimientos', exact: true }).click();
+  await page.getByRole('button', { name: 'Siguiente página', exact: true }).click();
   await expect(page.locator('tbody tr')).toHaveCount(1); await expect(page.getByRole('cell', { name: /Conteo histórico 1\b/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Siguiente página de movimientos', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Primera página de movimientos', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Siguiente página', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Primera página', exact: true }).click();
   await expect(page.locator('tbody tr')).toHaveCount(100);
   await page.getByRole('link', { name: 'Ver ajuste de origen' }).first().click(); await expect(page.getByText(/Ajuste confirmado/)).toBeVisible();
 });
@@ -184,12 +186,15 @@ test('catálogo de stock y bajo stock paginados; umbral inclusivo e inactivos ex
   await page.goto(productRoute); await review(page, '3'); await page.getByRole('button', { name: 'Confirmar ajuste', exact: true }).click();
   await expect(page.getByText(/Ajuste confirmado/)).toBeVisible();
   await page.getByRole('link', { name: 'Bajo stock', exact: true }).click();
+  await expect(page.locator('tbody tr')).toHaveCount(25);
+  await page.getByLabel('Registros por página', { exact: true }).selectOption('100');
   await expect(page.locator('tbody tr')).toHaveCount(100);
   await expect(page.getByRole('cell', { name: 'ACT-01', exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'INA-01', exact: true })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('bajo-stock.png') });
   await page.getByRole('button', { name: 'Siguiente página', exact: true }).click(); await expect(page.locator('tbody tr')).toHaveCount(2);
-  await page.getByRole('link', { name: 'Todos los productos', exact: true }).click(); await expect(page.locator('tbody tr')).toHaveCount(100);
+  await page.getByRole('link', { name: 'Todos los productos', exact: true }).click(); await expect(page.locator('tbody tr')).toHaveCount(25);
+  await page.getByLabel('Registros por página', { exact: true }).selectOption('100'); await expect(page.locator('tbody tr')).toHaveCount(100);
   await expect(page.getByRole('cell', { name: 'INA-01', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Siguiente página', exact: true }).click(); await expect(page.locator('tbody tr')).toHaveCount(3);
 });
@@ -209,7 +214,7 @@ test('Cajero sin navegación de stock ni acciones; rutas y API administrativas d
   expect((await balance(page)).stock).toBe(7);
 });
 
-test('fallos de consulta ocultan resultados anteriores y nunca se muestran como vacío', async ({ page, credentials, backend }, info) => {
+test('fallos de consulta distinguen datos anteriores y nunca se muestran como vacío', async ({ page, credentials, backend }, info) => {
   authData('products'); await login(page, credentials.password); await review(page, '0');
   await page.getByRole('button', { name: 'Confirmar ajuste', exact: true }).click(); await expect(page.getByText(/Ajuste confirmado/)).toBeVisible();
   await page.getByRole('link', { name: 'Volver al producto', exact: true }).click();
@@ -220,8 +225,11 @@ test('fallos de consulta ocultan resultados anteriores y nunca se muestran como 
   await expect(page.getByText('No hay movimientos para este producto y período.', { exact: true })).toHaveCount(0);
   await page.unroute('**/api/stock/products/*/movements?*');
   await page.getByRole('link', { name: 'Bajo stock', exact: true }).click(); await expect(page.locator('tbody tr')).toHaveCount(1);
-  await backend.stop(); await page.getByRole('button', { name: 'Volver a consultar', exact: true }).click();
-  await expect(page.getByText(/No pudimos consultar/)).toBeVisible(); await expect(page.getByRole('table')).toHaveCount(0);
+  await backend.stop(); await page.getByRole('button', { name: 'Actualizar', exact: true }).click();
+  await expect(page.getByText(/No pudimos consultar/)).toBeVisible(); await expect(page.getByRole('table')).toHaveCount(1);
+  await expect(page.getByText(/^Datos de la consulta anterior, sin actualizar/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reintentar', exact: true })).toBeEnabled();
+  await expect(page.getByRole('link', { name: /^Gestionar stock de/ })).toHaveCount(0);
   await expect(page.getByText('No hay productos con bajo stock en esta página.', { exact: true })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('stock-sin-conexion.png'), fullPage: true });
 });

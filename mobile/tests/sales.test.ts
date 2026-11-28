@@ -157,3 +157,11 @@ test('cierre por devolución se puede consultar con pago aprobado sin habilitar 
     assert.equal(parseSaleSummary(bad), null);
   }
 });
+
+
+test('T68 listado enriquecido mantiene lectura Mobile y tamaño anterior de 100', () => {
+  const sale = { ...summary(), productSummary: { itemCount: 1, items: [{ productId: id(4), name: 'Histórico', quantity: 3 }] } };
+  const page = parseSales({ sales: [sale], next: null, total: '1', offset: '0', limit: 100 }, query);
+  assert.equal(page.kind, 'page');
+  if (page.kind === 'page') { assert.equal(page.sales[0]?.id, sale.id); assert.equal(page.sales[0]?.total, sale.total); }
+});

@@ -1,0 +1,3 @@
+digraph SGCI { graph [bgcolor="white", rankdir=LR, pad=0.17, nodesep=0.22, ranksep=0.45]; node [shape=box,style="rounded,filled",fillcolor="#edf4f7",color="#658296",fontname="Arial",fontsize=12]; edge [color="#536d7a",fontname="Arial",fontsize=10];
+payments [fillcolor="#edf4f7"];products [fillcolor="#ffffff"];refunds [fillcolor="#edf4f7"];sale_lines [fillcolor="#edf4f7"];sale_revisions [fillcolor="#edf4f7"];sales [fillcolor="#edf4f7"];users [fillcolor="#ffffff"];payments -> sale_revisions;payments -> sales;payments -> users;refunds -> payments;refunds -> sales;refunds -> users;sale_lines -> products;sale_lines -> sale_revisions;sale_revisions -> sales;sales -> refunds;sales -> sale_revisions;sales -> users;
+}

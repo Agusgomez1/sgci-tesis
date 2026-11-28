@@ -1,6 +1,8 @@
 import { requestJson } from './http.ts';
 import type { RequestResult } from './http.ts';
 import { readSessionBase } from './session.ts';
+import { tableMetadata, tableParameters } from '../table-criteria.ts';
+import type { TableCriteria, TableMetadata } from '../table-criteria.ts';
 
 export interface Product {
   id: string; code: string; name: string; description: string;
@@ -8,6 +10,8 @@ export interface Product {
   barcode: string | null; barcodeVersion: string;
 }
 export interface ProductPage { products: Product[]; next: string | null }
+export interface ProductSearchPage extends ProductPage { query: string }
+export interface ProductTablePage extends ProductPage, TableMetadata {}
 export type ProductInput = Pick<Product, 'code' | 'name' | 'description' | 'price' | 'minimumStock' | 'barcode'> & { expectedBarcodeVersion?: string };
 export type ProductResult<T> = { kind: 'data'; value: T } | Exclude<RequestResult, { kind: 'data' }>;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,6 +40,23 @@ export function parseProductPage(value: unknown): ProductPage | null {
   if (products.some(row => !row) || new Set(products.map(row => row!.id)).size !== products.length) return null;
   if (page.next !== null && page.next !== products.at(-1)?.id) return null;
   return { products: products as Product[], next: page.next };
+}
+export function parseProductSearchPage(value: unknown, term: string): ProductSearchPage | null {
+  if (!value || typeof value !== 'object') return null;
+  const page = value as Partial<ProductSearchPage>;
+  if (page.query !== term.trim() || (page.next !== null && (typeof page.next !== 'string' || page.next.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(page.next)))) return null;
+  const parsed = parseProductPage({ ...page, next: null });
+  if (!parsed || parsed.products.some(p => !p.active) || (page.next !== null && parsed.products.length !== 100) ||
+      parsed.products.some((p,n) => n > 0 && p.id <= parsed.products[n-1]!.id)) return null;
+  return { products: parsed.products, query: page.query, next: page.next };
+}
+export function parseProductTablePage(value: unknown, criteria: TableCriteria, admin: boolean, low: boolean): ProductTablePage | null {
+  if (!value || typeof value !== 'object') return null;
+  const parsed = parseProductPage({ ...value, next: null });
+  if (!parsed || parsed.products.some((p,n) => (!admin && !p.active) || (low && (!p.active || p.stock > p.minimumStock)) ||
+      (n > 0 && p.id <= parsed.products[n-1]!.id))) return null;
+  const metadata = tableMetadata(value, criteria, parsed.products.length);
+  return metadata ? { ...parsed, ...metadata } : null;
 }
 
 // Presentation keeps decimal text intact, including amounts beyond Number's precision.
@@ -72,6 +93,19 @@ export async function listProducts(after: string | null, signal: AbortSignal): P
   const result = await requestJson(url(after ? `?after=${encodeURIComponent(after)}` : ''), { credentials: 'same-origin' }, { signal });
   if (result.kind !== 'data') return result;
   const value = parseProductPage(result.value);
+  return value ? { kind: 'data', value } : { kind: 'invalid-response' };
+}
+export async function productTable(criteria: TableCriteria, signal: AbortSignal, admin: boolean, low = false): Promise<ProductResult<ProductTablePage>> {
+  const result = await requestJson(url(`${low ? '/low-stock' : ''}?${tableParameters(criteria)}`), { credentials: 'same-origin' }, { signal });
+  if (result.kind !== 'data') return result;
+  const value = parseProductTablePage(result.value, criteria, admin, low);
+  return value ? { kind: 'data', value } : { kind: 'invalid-response' };
+}
+export async function searchProducts(term: string, after: string | null, signal: AbortSignal): Promise<ProductResult<ProductSearchPage>> {
+  const result = await requestJson(url(`/search?q=${encodeURIComponent(term.trim())}${after ? `&after=${encodeURIComponent(after)}` : ''}`),
+    { credentials: 'same-origin' }, { signal });
+  if (result.kind !== 'data') return result;
+  const value = parseProductSearchPage(result.value, term);
   return value ? { kind: 'data', value } : { kind: 'invalid-response' };
 }
 export async function requestProduct(id: string | null, signal: AbortSignal, body?: ProductInput | { active: boolean }): Promise<ProductResult<Product>> {

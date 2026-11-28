@@ -66,6 +66,8 @@ test('validaciones y rechazo del servidor preservan campos; importe exacto más 
 });
 test('períodos inclusivos, estados, páginas de 100 sin omisiones y consulta vacía', async ({ page, credentials }) => {
   authData('expenses-pages'); await login(page, credentials.password); await period(page);
+  await expect(page.getByLabel('Registros por página')).toHaveValue('25'); await expect(page.locator('tbody tr')).toHaveCount(25);
+  await page.getByLabel('Registros por página').selectOption('100');
   await expect(page.locator('tbody tr')).toHaveCount(100); const first = await page.locator('tbody a').evaluateAll(links => links.map(link => link.getAttribute('href')));
   await page.getByRole('button', { name: 'Siguiente página' }).click(); await expect(page.locator('tbody tr')).toHaveCount(1);
   const last = await page.locator('tbody a').getAttribute('href'); expect(first).not.toContain(last); expect(new Set([...first, last]).size).toBe(101);
@@ -75,7 +77,7 @@ test('períodos inclusivos, estados, páginas de 100 sin omisiones y consulta va
   await expect(page.locator('tbody tr')).toHaveCount(1); await period(page, '2024-02-29', '2024-02-29', 'VIGENTE');
   await expect(page.locator('tbody tr')).toHaveCount(100); await expect(page.getByRole('button', { name: 'Siguiente página' })).toBeDisabled();
   await period(page, '2024-03-01', '2024-02-29'); await expect(page.getByText(/^Revisá el período/)).toBeVisible(); await expect(page.locator('tbody tr')).toHaveCount(0);
-  await period(page, '2024-03-01'); await expect(page.getByText('No hay gastos para este período y estado.')).toBeVisible();
+  await period(page, '2024-03-01'); await expect(page.getByText('No hay gastos para esta búsqueda, período y estado.')).toBeVisible();
 });
 test('fallo de lectura oculta resultados anteriores y permite consultar otra vez', async ({ page, credentials }) => {
   await login(page, credentials.password); await start(page); await record(page); await saved(page);

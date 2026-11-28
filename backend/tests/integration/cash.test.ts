@@ -54,7 +54,7 @@ test('efectivo, evidencia durable y confirmación comercial con PostgreSQL y HTT
     await stock.confirm(login.principal, review.id, { confirmed: true });
     await owner.query('SELECT sgci.prepare_sale($1,$2,NULL,$3)', [login.principal.userId, s, JSON.stringify([{ productId: p, quantity: 2 }])]);
     const before = (await owner.query('SELECT * FROM sgci.sale_lines')).rows;
-    assert.deepEqual(await applyMigrations(owner), ['0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.deepEqual((await owner.query('SELECT * FROM sgci.sale_lines')).rows, before);
     assert.equal((await oldAuth.authenticate(token, 'WEB')).userId, login.principal.userId);
@@ -66,7 +66,7 @@ test('efectivo, evidencia durable y confirmación comercial con PostgreSQL y HTT
     assert.deepEqual(pending, { state: 'PENDIENTE', confirmed_at: null, fiscal_obligation: null, fixed_at: null });
   });
   await owner.query(`GRANT USAGE ON SCHEMA sgci TO "${appUser}"`);
-  await owner.query(`GRANT SELECT ON sgci.users,sgci.schema_migrations,sgci.products,sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments,sgci.refunds,sgci.stock_movements,sgci.stock_adjustments TO "${appUser}"`);
+  await owner.query(`GRANT SELECT ON sgci.users,sgci.schema_migrations,sgci.products,sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments,sgci.refunds,sgci.external_orders,sgci.external_dispatch,sgci.external_occupancy,sgci.external_incidents,sgci.external_poll_schedule,sgci.stock_movements,sgci.stock_adjustments TO "${appUser}"`);
   await owner.query(`GRANT UPDATE(id) ON sgci.users TO "${appUser}"`);
   await owner.query(`GRANT SELECT,INSERT,UPDATE ON sgci.sessions,sgci.login_limits TO "${appUser}"`);
   await owner.query(`GRANT EXECUTE ON FUNCTION sgci.prepare_sale(uuid,uuid,uuid,jsonb),sgci.fix_sale_for_collection(uuid,uuid,uuid),
@@ -111,7 +111,7 @@ test('efectivo, evidencia durable y confirmación comercial con PostgreSQL y HTT
   const balance = async (p: string) => (await owner.query('SELECT stock,stock_version FROM sgci.products WHERE id=$1', [p])).rows[0];
   const moves = async (sale: Sale) => (await owner.query('SELECT * FROM sgci.stock_movements WHERE sale_id=$1 ORDER BY product_id', [sale.id])).rows;
 
-  await t.test('inicia sin cobrar ni reservar; declaración explícita confirma total, stock, movimiento y obligación fiscal', async () => {
+  await t.test('IT-EFE-01 inicia sin cobrar ni reservar; declaración explícita confirma total, stock, movimiento y obligación fiscal', async () => {
     const p = await product(); const sale = await create([{ productId: p, quantity: 1 }, { productId: p, quantity: 2 }]);
     const pending = await start(sale); assert.equal(pending.payment!.state, 'PENDIENTE'); assert.equal(pending.payment!.amount, '0.30');
     assert.equal(pending.payment!.receivedAt, null); assert.equal(pending.state, 'PENDIENTE'); assert.ok(pending.fixedAt);
@@ -120,7 +120,10 @@ test('efectivo, evidencia durable y confirmación comercial con PostgreSQL y HTT
     assert.equal(confirmed.state, 'CONFIRMADA'); assert.equal(confirmed.payment!.state, 'APROBADO'); assert.ok(confirmed.payment!.receivedAt);
     assert.ok(confirmed.confirmedAt); assert.equal(confirmed.fiscalObligation, 'PENDIENTE'); assert.equal(confirmed.consolidation.requiresAdministrator, false);
     assert.deepEqual(await balance(p), { stock: 7, stock_version: '1' });
-    const movement = (await moves(sale))[0]; assert.equal(movement.type, 'VENTA'); assert.equal(movement.difference, -3);
+    const movements = await moves(sale);
+    assert.equal(movements.length, 1);
+    const [movement] = movements;
+    assert.equal(movement.type, 'VENTA'); assert.equal(movement.difference, -3);
     assert.equal(movement.previous_stock, 10); assert.equal(movement.stock, 7); assert.equal(movement.adjustment_id, null);
     assert.equal(movement.occurred_at.toISOString(), confirmed.confirmedAt);
   });
@@ -196,6 +199,8 @@ test('efectivo, evidencia durable y confirmación comercial con PostgreSQL y HTT
     try { blocked = await receive(pending); }
     finally { await owner.query('DROP TRIGGER reject_movement_test ON sgci.stock_movements'); await owner.query('DROP FUNCTION sgci.reject_movement_test()'); }
     assert.equal(blocked.state, 'PENDIENTE'); assert.equal(blocked.payment!.state, 'APROBADO'); assert.equal(blocked.consolidation.reason, 'CONSOLIDATION_FAILED');
+    assert.deepEqual(blocked.consolidation.validation?.issues, [{ reason: 'CONSOLIDATION_FAILED' }]);
+    assert.equal(blocked.consolidation.validation?.observedAt, blocked.consolidation.blockedAt);
     assert.equal(blocked.confirmedAt, null); assert.equal(blocked.fiscalObligation, null); assert.deepEqual(await moves(sale), []);
     assert.deepEqual(await balance(a), { stock: 10, stock_version: '0' }); assert.deepEqual(await balance(b), { stock: 10, stock_version: '0' });
     assert.deepEqual(await receive(pending), blocked);
@@ -219,7 +224,7 @@ test('efectivo, evidencia durable y confirmación comercial con PostgreSQL y HTT
     const confirmed = await fresh.receive(admin, sale.id, { paymentId: pending.payment!.id, received: true });
     assert.equal(confirmed.state, 'CONFIRMADA'); assert.equal((await balance(p)).stock, 9); assert.equal((await moves(sale)).length, 1);
   });
-  await t.test('stock modificado concurrentemente se revalida tras bloqueo real; efectivo no se pierde', async () => {
+  await t.test('IT-EFE-12 stock modificado concurrentemente se revalida tras bloqueo real; efectivo no se pierde', async () => {
     const { p, sale } = await draft(); const pending = await start(sale);
     await pool.query('SELECT sgci.receive_cash_payment($1,$2,$3,true)', [admin.userId, sale.id, pending.payment!.id]);
     const writer = await owner.connect(); const reader = await pool.connect(); let work: Promise<unknown> | undefined;
@@ -234,7 +239,12 @@ test('efectivo, evidencia durable y confirmación comercial con PostgreSQL y HTT
         if (waiting) break; await setTimeout(20);
       }
       assert.equal(waiting, true); await writer.query('COMMIT'); await work;
-      assert.equal((await get(sale)).consolidation.reason, 'INSUFFICIENT_STOCK'); assert.deepEqual(await moves(sale), []);
+      const blocked = await get(sale);
+      assert.equal((await balance(p)).stock, 0);
+      assert.equal(blocked.state, 'PENDIENTE');
+      assert.equal(blocked.payment!.id, pending.payment!.id);
+      assert.equal(blocked.payment!.state, 'APROBADO');
+      assert.equal(blocked.consolidation.reason, 'INSUFFICIENT_STOCK'); assert.deepEqual(await moves(sale), []);
     } finally { await writer.query('ROLLBACK'); await Promise.allSettled([work]); writer.release(); reader.release(); }
   });
   await t.test('venta cambia la versión del saldo e invalida un conteo anterior; historial expone el origen VENTA', async () => {
@@ -244,6 +254,25 @@ test('efectivo, evidencia durable y confirmación comercial con PostgreSQL y HTT
     const day = (await owner.query("SELECT (occurred_at AT TIME ZONE 'America/Argentina/Buenos_Aires')::date::text AS business_day FROM sgci.stock_movements WHERE sale_id=$1", [sale.id])).rows[0].business_day;
     const h = await call(`/stock/products/${p}/movements?from=${day}&through=${day}`); assert.equal(h.status, 200);
     const rows = (await h.json()).movements; assert.equal(rows.length, 1); assert.equal(rows[0].type, 'VENTA'); assert.equal(rows[0].saleId, sale.id);
+  });
+  await t.test('IT-EFE-13 otro Cajero consulta la venta pero no puede recibir su efectivo', async () => {
+    const { p, sale } = await draft(10, cash.token);
+    const pending = await start(sale, cash.token);
+    const detail = await get(sale, other.token);
+    assert.equal(detail.id, sale.id);
+    assert.equal(detail.responsible.id, cash.principal.userId);
+    assert.deepEqual(detail.items, pending.items);
+    assert.deepEqual(detail.payment, pending.payment);
+    assert.equal(detail.payment!.state, 'PENDIENTE');
+    const before = await balance(p);
+    assert.deepEqual(await moves(sale), []);
+
+    await error(await call(`/sales/${sale.id}/cash-payment/receive`,
+      { paymentId: detail.payment!.id, received: true }, other.token), 'NOT_FOUND', 404);
+
+    assert.deepEqual(await get(sale, cash.token), pending);
+    assert.deepEqual(await balance(p), before);
+    assert.deepEqual(await moves(sale), []);
   });
   await t.test('ambos roles cobran lo propio; ajenos, Mobile, falta de sesión/origen y campos falsificados son rechazados', async () => {
     const { sale } = await draft(10, cash.token); const pending = await start(sale, cash.token);

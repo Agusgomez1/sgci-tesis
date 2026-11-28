@@ -1,5 +1,13 @@
 # Web SGCI
 
+## Corte del 27 de noviembre de 2026
+
+Versión de producto `79c83e87a747a0d04eb9cbd057187341b4f7682f`. [Instalación vigente](../docs/entrega-2026/instalacion/Web.md) · [Documentación académica](../docs/entrega-2026/README.md). Efectivo operativo. Adaptadores y conciliación externos preparados localmente con cobros bloqueados. Fiscalidad en desarrollo. La guía vigente utiliza una instalación aislada y las 22 migraciones.
+
+## Antecedentes de la entrega anterior
+
+Las instrucciones, conteos y resultados siguientes pertenecen a la entrega anterior. Para instalar la versión actual, usar la guía vigente enlazada arriba.
+
 Web React + Vite con inicio/cierre de sesión, Conexión, catálogo, ventas propias en efectivo, historial compartido, resolución y registro de devoluciones externas. Incluye gestión administrativa de Cajeros, stock, gastos y consulta del resumen comercial. Usa la autenticación del backend para ambos roles; la consulta pública `GET /api/health` conserva los estados de carga, error, vacío y desconexión. Mercado Pago, POS, fiscalidad y anulación siguen pendientes.
 
 ## Ejecutar localmente
@@ -221,4 +229,3 @@ La paleta compartida utiliza azul profundo en el encabezado, azul eléctrico en 
 ## Evidencia del corte de entrega
 
 Resultados y limitaciones del ensayo del 16/11/2026 en [Validación del corte](../docs/VALIDACION_ENTREGA.md). Los comandos anteriores permiten repetir verificaciones; su presencia no significa que se hayan ejecutado nuevamente al publicar esta copia.
-

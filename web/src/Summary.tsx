@@ -58,9 +58,5 @@ export function Summary({ store }: { store: SessionStore }) {
       <p>La diferencia no representa ganancia. La cantidad cuenta ventas, no unidades de productos.</p>
       <p>Ventas que siguen confirmadas, por fecha de confirmación; gastos vigentes, por fecha del gasto. Una devolución no excluye la venta hasta completar su anulación.</p>
     </section>}
-    <aside className="note" aria-labelledby="summary-stock"><h2 id="summary-stock">Bajo stock actual</h2>
-      <p>Productos activos con saldo actual menor o igual al mínimo. Esta consulta es independiente del período del resumen.</p>
-      <div className="product-toolbar"><a className="button-link secondary" href="#/stock/bajo">Consultar bajo stock actual</a></div>
-    </aside>
   </>;
 }

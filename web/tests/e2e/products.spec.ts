@@ -105,6 +105,8 @@ test('paginación real conserva todos los productos y permite regresar al inicio
   authData('products-pages');
   await openCatalog(page, credentials.password);
   await expect(page.getByRole('cell', { name: 'P-001', exact: true })).toBeVisible();
+  await expect(page.locator('tbody tr')).toHaveCount(25);
+  await page.getByLabel('Registros por página', { exact: true }).selectOption('100');
   await expect(page.locator('tbody tr')).toHaveCount(100);
   await page.getByRole('button', { name: 'Siguiente página', exact: true }).click();
   await expect(page.locator('tbody tr')).toHaveCount(1);
@@ -118,12 +120,14 @@ test('fallo de lectura y respuesta inválida ocultan la lista anterior y permite
   authData('products');
   await openCatalog(page, credentials.password);
   await expect(page.getByRole('cell', { name: 'ACT-01', exact: true })).toBeVisible();
-  await page.route('**/api/products', route => route.fulfill({ json: { products: [], next: 'invalido' } }));
+  let intercepted = 0;
+  await page.route('**/api/products?*', route => { intercepted++; return route.fulfill({ json: { products: [], next: 'invalido' } }); });
   await page.getByRole('button', { name: 'Volver a consultar', exact: true }).click();
   await expect(page.getByText(/No pudimos consultar los productos/)).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
+  expect(intercepted).toBe(1);
   await expect(page.getByText('No hay productos disponibles en esta página.')).toHaveCount(0);
-  await page.unroute('**/api/products');
+  await page.unroute('**/api/products?*');
   await page.getByRole('button', { name: 'Volver a consultar', exact: true }).click();
   await expect(page.getByRole('cell', { name: 'ACT-01', exact: true })).toBeVisible();
   await backend.stop();

@@ -1,4 +1,6 @@
 import type { ErrorRequestHandler } from 'express';
+import { parseSaleValidation } from '../shared/sale-validation.ts';
+import type { SaleValidation } from '../shared/sale-validation.ts';
 
 const errors = {
   INVALID_INPUT: { status: 400, message: 'Los datos ingresados no son válidos.' },
@@ -34,11 +36,13 @@ export type ErrorReporter = (requestId: string) => void;
 
 export class HttpError extends Error {
   readonly code: ErrorCode;
+  readonly validation: SaleValidation | undefined;
 
-  constructor(code: ErrorCode) {
+  constructor(code: ErrorCode, validation?: SaleValidation) {
     super(errors[code].message);
     this.name = 'HttpError';
     this.code = code;
+    this.validation = validation;
   }
 }
 
@@ -68,6 +72,9 @@ export function errorHandler(report: ErrorReporter = reportUnexpectedError): Err
       return;
     }
     const { status, message } = errors[code];
-    res.status(status).json({ error: { code, message, requestId } });
+    const validation = error instanceof HttpError &&
+      ['INVALID_INPUT', 'SALE_CHANGED', 'SALE_FIXED', 'SALE_UNAVAILABLE', 'PAYMENT_CONFLICT'].includes(code)
+      ? parseSaleValidation(error.validation) : undefined;
+    res.status(status).json({ error: { code, message, requestId, ...(validation ? { validation } : {}) } });
   };
 }

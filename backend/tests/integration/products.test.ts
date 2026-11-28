@@ -50,7 +50,7 @@ test('catálogo por HTTP con PostgreSQL y rol SQL restringido', { timeout: 12000
     const previousAuth = new AuthService(owner, readAuthConfig({ NODE_ENV: 'test', AUTH_WEB_ORIGIN: origin }));
     const session = await previousAuth.login('admin', password, '192.0.2.1', 'WEB');
     await assert.rejects(verifyMigrations(owner), /pendientes/);
-    assert.deepEqual(await applyMigrations(owner), ['0004_products.sql', '0005_stock_adjustments.sql', '0006_sale_preparation.sql', '0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0004_products.sql', '0005_stock_adjustments.sql', '0006_sale_preparation.sql', '0007_cash_sales.sql', '0008_sale_queries.sql', '0009_sale_resolution.sql', '0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql']);
     assert.deepEqual(await applyMigrations(owner), []);
     await verifyMigrations(owner);
     assert.equal((await previousAuth.authenticate(session.token, 'WEB')).userId, session.principal.userId);

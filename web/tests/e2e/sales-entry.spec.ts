@@ -1,0 +1,34 @@
+import { addProduct } from './sale-helpers.ts';
+import { test, expect, authData } from './fixtures.ts';
+
+test.beforeEach(async ({ backend }) => { void backend; });
+for (const username of ['e2e.admin', 'e2e.cajero']) test(`T64 entrada directa y regreso al borrador: ${username}`, async ({ page, credentials }, info) => {
+  authData('products'); await page.goto('/#/ventas');
+  await page.getByLabel('Usuario', { exact: true }).fill(username);
+  await page.getByLabel('Contraseña', { exact: true }).fill(credentials.password);
+  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Nueva venta', exact: true })).toBeVisible();
+  const original = page.url(); const id = original.split('/').at(-1)!;
+  expect((await page.request.get(`/api/sales/${id}`)).status()).toBe(404);
+  await addProduct(page, '00000000-0000-0000-0000-000000000001');
+  await expect(page.getByRole('button', { name: 'Quitar ACT-01' })).toHaveClass(/danger/);
+  await expect(page.getByRole('button', { name: /^Descartar(?: edición)?$/ })).toHaveClass(/danger/);
+  const history = page.getByRole('link', { name: 'Historial de ventas', exact: true });
+  await expect(history).not.toHaveClass(/danger/); await history.focus(); await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Historial de ventas', exact: true })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Ventas', exact: true }).click();
+  await expect(page).toHaveURL(original); await expect(page.getByLabel('Cantidad de ACT-01', { exact: true })).toHaveValue('1');
+  await page.goBack(); await expect(page.getByRole('heading', { name: 'Historial de ventas', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Nueva venta', exact: true }).click();
+  await expect(page).toHaveURL(original); await expect(page.getByRole('button', { name: 'Quitar ACT-01' })).toBeVisible();
+  const navigation = page.getByRole('navigation', { name: 'Navegación principal' });
+  await navigation.getByRole('link', { name: 'Inicio', exact: true }).click();
+  await navigation.getByRole('link', { name: 'Ventas', exact: true }).click();
+  await expect(page).toHaveURL(original); await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Panel principal', exact: true })).toBeVisible();
+  await page.goForward(); await expect(page).toHaveURL(original);
+  await expect(page.getByRole('button', { name: 'Quitar ACT-01' })).toBeVisible();
+  expect((await page.request.get(`/api/sales/${id}`)).status()).toBe(404);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('entrada-y-borrador.png'), fullPage: true });
+});

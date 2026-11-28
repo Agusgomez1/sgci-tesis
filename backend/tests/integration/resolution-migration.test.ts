@@ -40,12 +40,15 @@ test('actualización desde 0008 conserva pagos, ventas confirmadas, impedimentos
   for (const table of ['sales','payments','sale_revisions','sale_lines','products','stock_movements']) {
     snapshots.set(table, (await pool.query(`SELECT to_jsonb(t) data FROM sgci.${table} t ORDER BY to_jsonb(t)::text`)).rows);
   }
-  assert.deepEqual(await applyMigrations(pool), ['0009_sale_resolution.sql', '0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql']);
+  assert.deepEqual(await applyMigrations(pool), ['0009_sale_resolution.sql', '0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql']);
   assert.deepEqual(await applyMigrations(pool), []); await verifyMigrations(pool);
   for (const [table,before] of snapshots) {
     const after = (await pool.query(`SELECT to_jsonb(t) data FROM sgci.${table} t ORDER BY to_jsonb(t)::text`)).rows;
+    if (table === 'payments') for (const row of after) for (const key of ['provider','channel','instrument']) {
+      assert.equal(row.data[key], null); delete row.data[key];
+    }
     if (table === 'sales') for (const row of after) for (const key of Object.keys(row.data)) {
-      if (key.startsWith('resolved_') || key === 'resolution_kind' || key === 'resolution_refund_id' || key === 'cash_not_received') { assert.equal(row.data[key], null); delete row.data[key]; }
+      if (key.startsWith('resolved_') || key === 'resolution_kind' || key === 'resolution_refund_id' || key === 'cash_not_received' || key === 'consolidation_validation') { assert.equal(row.data[key], null); delete row.data[key]; }
     }
     if (table === 'products') for (const row of after) {
       assert.equal(row.data.barcode, null); assert.equal(row.data.barcode_version, 0);

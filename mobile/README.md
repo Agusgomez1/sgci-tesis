@@ -1,5 +1,13 @@
 # Mobile SGCI
 
+## Corte del 27 de noviembre de 2026
+
+Versión de producto `79c83e87a747a0d04eb9cbd057187341b4f7682f`. [Instalación vigente](../docs/entrega-2026/instalacion/Android.md) · [Documentación académica](../docs/entrega-2026/README.md). Efectivo operativo. Adaptadores y conciliación externos preparados localmente con cobros bloqueados. Fiscalidad en desarrollo. La guía vigente utiliza una instalación aislada y las 22 migraciones.
+
+## Antecedentes de la entrega anterior
+
+Las instrucciones, conteos y resultados siguientes pertenecen a la entrega anterior. Para instalar la versión actual, usar la guía vigente enlazada arriba.
+
 Cliente Android con React Native + Expo conectado al backend compartido. Permite ingreso, verificación de sesión y cierre para Administrador/Cajero, además de consultar productos, disponibilidad y ventas. El Administrador también consulta gastos, resumen por período y bajo stock. No mantiene una base comercial local ni ofrece escrituras comerciales.
 
 ## Elegir el recorrido de instalación
@@ -250,4 +258,3 @@ En la reproducción local del 14/11/2026, el verificador automático anterior no
 ## Evidencia del corte de entrega
 
 Resultados y limitaciones del ensayo del 16/11/2026 en [Validación del corte](../docs/VALIDACION_ENTREGA.md). Los comandos anteriores permiten repetir verificaciones; su presencia no significa que se hayan ejecutado nuevamente al publicar esta copia.
-
