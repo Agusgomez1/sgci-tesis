@@ -1,0 +1,34 @@
+TRANSFERENCIA SELECTIVA DEL DESPLIEGUE ACADEMICO
+
+Base docente: 0bd799923b642c8b2cb0baf612d661f0e9da6b33
+Corte funcional: 79c83e87a747a0d04eb9cbd057187341b4f7682f
+Origen integrado y desplegado: 21de53294899dee2dc5d3dc88c36d19389e798d1
+Adaptaciones aprobadas: PR 107 y 108.
+
+Archivos de despliegue transferidos con identidad de contenido respecto del origen:
+backend/.env.example
+backend/.env.remote-migrate.example
+backend/src/app.ts
+backend/src/auth/config.ts
+backend/src/http/listener.ts
+backend/src/http/proxy.ts
+backend/src/remote-config.ts
+backend/src/remote.ts
+backend/src/server.ts
+backend/tests/integration/authentication.test.ts
+backend/tests/integration/remote.test.ts
+backend/tests/listener.test.ts
+backend/tests/remote.test.ts
+backend/tests/render-proxy.test.ts
+render.yaml
+tools/deploy/android-project.mjs
+tools/deploy/android-project.test.mjs
+tools/deploy/build-web.sh
+tools/deploy/migrate.ts
+tools/deploy/remote-android.cjs
+tools/deploy/roles.sql
+tools/deploy/verify-database.ts
+
+Los documentos de entrega se actualizan por separado, conservando el corte historico y los atlas DER/UML.
+No se transfieren SPEC, AGENTS, PLAN, documentacion interna del probe, secretos, dumps, logs privados ni clave de firma.
+El APK se prepara como adjunto de Release privada; no se versiona en el arbol fuente.

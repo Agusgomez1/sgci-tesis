@@ -2,7 +2,7 @@
 
 Francisco Gerardi y Agustín Gómez · Escuela Da Vinci · Analista de Sistemas.
 
-Corte de código `79c83e87a747a0d04eb9cbd057187341b4f7682f`, actualizado el 27/11/2026. Los documentos 01 a 10 cubren el material obligatorio de PL03. Abrí los archivos desde la misma carpeta para conservar los enlaces relativos del formulario.
+Corte funcional `79c83e87a747a0d04eb9cbd057187341b4f7682f` del 27/11/2026. Actualización de despliegue del 28/11/2026: `21de53294899dee2dc5d3dc88c36d19389e798d1`. Los documentos 01, 03, 08, 09 y 12 conservan el cuerpo histórico y agregan un anexo remoto; PL03 actualiza accesos sin inventar fecha de presentación. Los documentos 01 a 10 cubren el material obligatorio de PL03. Abrí los archivos desde la misma carpeta para conservar los enlaces relativos del formulario.
 
 | Nº | Documento | Original editable | Lectura |
 |---|---|---|---|
@@ -23,6 +23,6 @@ Corte de código `79c83e87a747a0d04eb9cbd057187341b4f7682f`, actualizado el 27/1
 
 [Instalación Web](instalacion/Web.md) · [Backend](instalacion/Backend.md) · [Android](instalacion/Android.md) · [Diagramas editables y exportados](diagramas/) · [170 casos de Calidad y SHA histórico](evidencia/TP2-048c96b5.csv). Los atlas [UML](diagramas/uml/README.md) y [DER](diagramas/der/README.md) incluyen fuentes nativas Draw.io, SVG y PDF por lámina. Arquitectura y componentes conservan sus fuentes DOT. Los gráficos UML y DER de la edición anterior permanecen como antecedentes en la raíz de diagramas.
 
-Web y el APK del corte se verificaron juntos en una instalación aislada con usuarios ficticios. Para otra PC, la guía Android permite generar un APK con su propia CA. Fecha efectiva de presentación del material, acceso docente al código, distribución Mobile y URL Web remota pendientes de confirmación. Las claves de la instalación se comunican por separado.
+La instalación local y su APK x86_64 conservan su evidencia histórica. **Acceso actual:** [Web remota](https://sgci-academico.onrender.com) y [guía del APK ARM64](instalacion/Remoto.md). El APK está firmado; la Release privada queda en borrador hasta integrar la transferencia. Su prueba física, el enlace publicado, la fecha efectiva de presentación y el acceso individual del docente permanecen pendientes. Las contraseñas se comunican privadamente.
 
 El [resumen posmerge](evidencia/posmerge.txt) y las [relaciones físicas](evidencia/relaciones.csv) acompañan los documentos 03 y 07.

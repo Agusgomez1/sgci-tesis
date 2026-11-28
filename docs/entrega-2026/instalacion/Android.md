@@ -1,3 +1,5 @@
+> **Acceso vigente:** [despliegue remoto del 28/11/2026](Remoto.md). La guía siguiente conserva la instalación local y los resultados históricos del corte del 27/11/2026.
+
 # Aplicación Android de consulta
 
 Versión del código 79c83e87a747a0d04eb9cbd057187341b4f7682f. Prepará primero la [instalación Web](Web.md). Web y Android deben usar la misma base a través de la API. La app ofrece sesión y lecturas por rol. Para verificar solo el empaquetado JavaScript desde la raíz:

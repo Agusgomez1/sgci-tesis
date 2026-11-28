@@ -1,5 +1,11 @@
 # SGCI — Sistema de Gestión Comercial Inteligente
 
+## Despliegue académico del 28/11/2026
+
+[Abrir Web](https://sgci-academico.onrender.com) · [Acceso y APK ARM64](docs/entrega-2026/instalacion/Remoto.md) · [Documentación y PL03](docs/entrega-2026/README.md).
+
+Versión desplegada `21de53294899dee2dc5d3dc88c36d19389e798d1`, posterior al corte funcional del 27/11/2026. Render Free y Neon Free; auto-deploy desactivado. Usuarios ficticios `admin.demo` y `caja.demo`, con contraseñas comunicadas privadamente. El APK firmado se distribuye mediante una Release privada después de aprobar e integrar la transferencia; su enlace publicado y su prueba física siguen pendientes. No cambia las reglas comerciales ni habilita QR/Point/ARCA.
+
 ## Corte del 27 de noviembre de 2026
 
 Versión de producto `79c83e87a747a0d04eb9cbd057187341b4f7682f`. [Instalación vigente](docs/entrega-2026/instalacion/Web.md) · [Documentación académica](docs/entrega-2026/README.md). Efectivo operativo. Adaptadores y conciliación externos preparados localmente con cobros bloqueados. Fiscalidad en desarrollo. La guía vigente utiliza una instalación aislada y las 22 migraciones.

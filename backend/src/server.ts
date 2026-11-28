@@ -34,8 +34,7 @@ try {
   routes.use(createSaleRoutes(auth));
   routes.use(createExpenseRoutes(auth));
   routes.use(createSummaryRoutes(auth));
-  const app = createApp(routes, undefined, await createWebRoutes(listenerConfig.webDirectory));
-  app.set('trust proxy', authConfig.trustedProxy ?? false);
+  const app = createApp(routes, undefined, await createWebRoutes(listenerConfig.webDirectory), authConfig);
   app.set('env', config.environment);
   const server = (await createListener(app, listenerConfig)).listen(config.port, config.host);
   server.once('listening', () => {

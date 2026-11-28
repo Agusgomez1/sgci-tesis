@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -218,6 +219,37 @@ test('autenticación y autorización con PostgreSQL real', { timeout: 120000 }, 
       assert.doesNotMatch(await r.text(),/ghost|incorrecta|scrypt|password_hash|stack/);
     }
     assert.equal((await post('/auth/mobile/login',{username:'cajero.dos',password},{'X-Forwarded-For':'203.0.113.99'})).status,429);
+    await pool.query('TRUNCATE sgci.login_limits');
+  });
+
+  await t.test('Render conserva P1 por cliente aunque roten los proxies y los prefijos XFF falsos', async sub => {
+    const renderOrigin = 'https://sgci.onrender.com';
+    const renderConfig = readAuthConfig({ NODE_ENV: 'production', AUTH_WEB_ORIGIN: renderOrigin,
+      AUTH_TRUSTED_PROXY: '127.0.0.1', AUTH_PROXY_MODE: 'render-free', RENDER: 'true', RENDER_EXTERNAL_URL: renderOrigin });
+    const app = createApp(createAuthRoutes(new AuthService(appPool, renderConfig)), undefined, undefined, renderConfig);
+    const server = app.listen(0, '127.0.0.1');
+    sub.after(async () => { const closed = once(server, 'close'); server.closeAllConnections(); server.close(); await closed; });
+    await once(server, 'listening');
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/auth/web/login`;
+    const login = (username: string, client: string, attempt: number) => new Promise<number>((resolve, reject) => {
+      const req = request(url, { method: 'POST', headers: {
+        'Content-Type': 'application/json', Origin: renderOrigin, Host: 'sgci.onrender.com',
+        'X-Forwarded-Proto': 'https', 'CF-Connecting-IP': client,
+        'X-Forwarded-For': `203.0.113.${attempt}, ${client}, 192.0.2.${attempt}, 192.0.2.${100 + attempt}`,
+      } }, res => { res.resume(); res.on('end', () => resolve(res.statusCode!)); });
+      req.on('error', reject); req.end(JSON.stringify({ username, password }));
+    });
+    for (let i = 0; i < 5; i++) {
+      const response = await login(`render.inexistente${i}`, '198.51.100.7', i);
+      assert.equal(response, i === 4 ? 429 : 401);
+    }
+    const blocked = await login('cajero.dos', '198.51.100.7', 5);
+    assert.equal(blocked, 429);
+    const other = await login('cajero.dos', '198.51.100.8', 6);
+    assert.equal(other, 200);
+    const persisted = await pool.query('SELECT cardinality(failures) AS failures FROM sgci.login_limits WHERE key=$1',
+      [`ip:${digest('198.51.100.7')}`]);
+    assert.equal(persisted.rows[0].failures, 5);
     await pool.query('TRUNCATE sgci.login_limits');
   });
 

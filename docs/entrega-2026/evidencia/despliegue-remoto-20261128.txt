@@ -1,0 +1,40 @@
+SGCI - VALIDACION REMOTA DEL 28/11/2026
+Corte funcional original: 79c83e87a747a0d04eb9cbd057187341b4f7682f (27/11/2026).
+SHA integrado y desplegado: 21de53294899dee2dc5d3dc88c36d19389e798d1.
+URL Web: https://sgci-academico.onrender.com
+
+Entorno: Render Free, auto-deploy Off, Node 24.22.1; Neon Free PostgreSQL 18.7.
+Roles separados sgci_migrator/sgci_app; runtime restringido. 22 migraciones aplicadas,
+segunda ejecucion 0, historial y checksums verificados. TLS cliente verify-full,
+TLSv1.3, certificado y hostname autorizados. Hostname incorrecto y CA no confiable rechazados.
+Neon termina TLS en su proxy: pg_stat_ssl refleja su tramo interno. La validacion
+cliente se hizo sobre el TLSSocket real, conservando verifyMigrations y verifyRuntimeRole.
+
+HTTPS/Web/API y aislamiento de configuracion: PASS.
+Cookies seguras, Origin, logout y revocacion del token cerrado: PASS.
+Proxy Render: XFF/XFP manipulados no evaden identidad/P1; CF-Connecting-IP falso rechazado.
+P1: 401,401,401,401,429; el bloqueo tambien alcanzo credenciales validas desde esa identidad.
+Se espero su vencimiento natural, sin cambiar contadores. Cuatro nuevos ingresos Web/Mobile: PASS.
+Permisos y lectura compartida entre Administrador/Cajero y canales Web/Mobile: PASS.
+Cinco productos ficticios (cuatro activos), dos gastos, dos ventas en efectivo confirmadas.
+Ventas ARS 3800.00, gastos ARS 1550.00, diferencia ARS 2250.00; Cuaderno Demo stock 18.
+Repeticion de recepcion de efectivo idempotente, sin descuento doble: PASS.
+Reinicio manual de Render: cuatro sesiones, ventas, stock y resumen conservados.
+Reposo automatico: Neon se suspendio a 04:12:31 UTC; nuevo inicio a 04:22:51 UTC.
+Render registro nuevo arranque a 04:22:49 UTC; health respondio en 12.347 ms tras inactividad.
+Persistencia y cuatro nuevos ingresos comprobados a 04:23:14 UTC (01:23:14 de Buenos Aires).
+Web real comprobada visualmente con ambos roles. No se realizaron operaciones oficiales de pago.
+Respaldo restaurado en PostgreSQL 18.7 aislado con 22 migraciones y datos coincidentes.
+Las herramientas locales 18.4 no aceptaron pg_attver del respaldo; se resolvio usando 18.7,
+sin alterar controles ni la base remota. No acredita siete copias diarias ni cierre formal P4/P5.
+
+APK: ar.edu.davinci.sgci.academico, 0.1.0 (1), ARM64, Android minimo API 24, target 36.
+Firma RSA3072 v2/v3, alineacion 16 KiB, bundle y URL HTTPS real verificados.
+SHA-256: f3318938cddbf79d2b93a13f46f1d4041c59815fe321c2c9378d1e81b3b4f9e0
+Sin secretos conocidos, CA privada, archivos de entorno, debuggable ni trafico HTTP claro.
+Prueba fisica PENDIENTE: sin dispositivo ADB conectado. API Mobile no equivale a instalacion.
+La Release privada aun no esta publicada; no se acredita descarga ni acceso docente.
+
+Este resumen excluye credenciales, endpoints privados de base, claves, tokens, dumps y logs sensibles.
+Los resultados historicos de Calidad y del 27/11 no se reescriben ni se atribuyen a este despliegue.
+QR y Point bloqueados comercialmente; ARCA y aceptacion academica integral pendientes.

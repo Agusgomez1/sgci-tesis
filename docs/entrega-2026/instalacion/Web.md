@@ -1,3 +1,5 @@
+> **Acceso vigente:** [despliegue remoto del 28/11/2026](Remoto.md). La guía siguiente conserva la instalación local y los resultados históricos del corte del 27/11/2026.
+
 # Instalación local de SGCI en Windows 11
 
 Versión de producto 79c83e87a747a0d04eb9cbd057187341b4f7682f. Empezá en una carpeta física nueva y corta (por ejemplo C:\sgci) que contenga el código del corte. El repositorio académico reúne backend, Web y Mobile. La distribución del corte y el acceso docente están sujetos a aprobación.

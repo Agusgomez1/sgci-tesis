@@ -1,0 +1,40 @@
+# Create only after PR review and authorization of the deployment SHA.
+services:
+  - type: web
+    name: sgci-academico
+    runtime: node
+    plan: free
+    region: virginia
+    branch: main
+    autoDeployTrigger: off
+    buildCommand: bash tools/deploy/build-web.sh
+    startCommand: node backend/src/remote.ts
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.1
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: WEB_DIST_DIR
+        value: web/dist
+      - key: AUTH_WEB_ORIGIN
+        sync: false
+      # Exact, independently verified immediate ingress IP. No guessed range/hop count.
+      - key: AUTH_TRUSTED_PROXY
+        value: 127.0.0.1
+      - key: AUTH_PROXY_MODE
+        value: render-free
+      - key: PGHOST
+        sync: false
+      - key: PGPORT
+        value: '5432'
+      - key: PGDATABASE
+        value: sgci_academic
+      - key: PGUSER
+        value: sgci_app
+      - key: PGPASSWORD
+        sync: false
+      - key: PGSSLMODE
+        value: verify-full
