@@ -31,4 +31,4 @@ tools/deploy/verify-database.ts
 
 Los documentos de entrega se actualizan por separado, conservando el corte historico y los atlas DER/UML.
 No se transfieren SPEC, AGENTS, PLAN, documentacion interna del probe, secretos, dumps, logs privados ni clave de firma.
-El APK se prepara como adjunto de Release privada; no se versiona en el arbol fuente.
+El APK esta publicado como adjunto de Release privada; no se versiona en el arbol fuente.

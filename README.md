@@ -4,7 +4,7 @@
 
 [Abrir Web](https://sgci-academico.onrender.com) · [Acceso y APK ARM64](docs/entrega-2026/instalacion/Remoto.md) · [Documentación y PL03](docs/entrega-2026/README.md).
 
-Versión desplegada `21de53294899dee2dc5d3dc88c36d19389e798d1`, posterior al corte funcional del 27/11/2026. Render Free y Neon Free; auto-deploy desactivado. Usuarios ficticios `admin.demo` y `caja.demo`, con contraseñas comunicadas privadamente. El APK firmado se distribuye mediante una Release privada después de aprobar e integrar la transferencia; su enlace publicado y su prueba física siguen pendientes. No cambia las reglas comerciales ni habilita QR/Point/ARCA.
+Versión desplegada `21de53294899dee2dc5d3dc88c36d19389e798d1`, posterior al corte funcional del 27/11/2026. Render Free y Neon Free; auto-deploy desactivado. Usuarios ficticios `admin.demo` y `caja.demo`, con contraseñas comunicadas privadamente. El [APK firmado](https://github.com/Agusgomez1/sgci-tesis/releases/download/academico-remoto-20261128/sgci-academico-arm64.apk) está publicado en una [Release privada](https://github.com/Agusgomez1/sgci-tesis/releases/tag/academico-remoto-20261128); la descarga autenticada y su SHA-256 fueron verificados. La prueba física Android sigue pendiente. No cambia las reglas comerciales ni habilita QR/Point/ARCA.
 
 ## Corte del 27 de noviembre de 2026
 
