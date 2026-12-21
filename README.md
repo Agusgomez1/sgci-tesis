@@ -38,11 +38,12 @@ Abrí `http://127.0.0.1:3498`. Los accesos generados para esa instalación queda
 | Android | [Cliente, exportación y emulador](mobile/README.md) · [Receta de compilación](tools/deploy/README.md) |
 | Validación conjunta | [Flujo de calidad](.github/workflows/calidad.yml) con tres módulos y pruebas de integración en PostgreSQL descartable. |
 
-## Estado de la entrega
+## Acceso a la entrega
 
-- La Web académica puede demorar en responder después de un período de inactividad. El equipo comunica las credenciales de evaluación por un canal privado.
-- El equipo informó la prueba física del APK **0.2.3**, código 5, para Android 7 o posterior en ARM64. Su publicación en GitHub Releases está pendiente. La versión de noviembre es un antecedente. El [índice](docs/entrega-final/README.md) contiene el nombre y la huella del archivo aprobado.
-- Los documentos están en revisión. Falta confirmar los enlaces de Drive y del instalador en el formulario PL03. Sigue pendiente la medición de referencia con dos equipos (CP-18).
+- El [formulario PL03](https://drive.google.com/file/d/1_cny_an3-FFFSaH4KI16ZRRNn9Zy5svl/view?usp=drivesdk) reúne los accesos al sistema y a los documentos. El [índice](docs/entrega-final/README.md) incluye las copias de GitHub y los enlaces individuales de lectura y descarga en Drive.
+- [Descargar el APK 0.2.3 para ARM64](https://github.com/Agusgomez1/sgci-tesis/releases/download/academico-0.2.3/SGCI-Academico-0.2.3-arm64.apk) o consultar las [instrucciones de instalación](https://github.com/Agusgomez1/sgci-tesis/releases/tag/academico-0.2.3). Requiere Android 7.0 o posterior y conexión a Internet. El equipo informó la prueba física de esta versión.
+- La Web puede demorar en responder después de un período de inactividad. El equipo comunica las contraseñas de evaluación por un canal privado.
+- Sigue pendiente la medición de referencia en dos equipos (CP-18).
 
 ## Autoría y herramientas
 
