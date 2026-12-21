@@ -48,6 +48,6 @@ La [Release de Android](https://github.com/Agusgomez1/sgci-tesis/releases/tag/ac
 
 ## Fechas y antecedentes
 
-La fecha de entrega y la de defensa siguen pendientes de confirmación institucional. Las fechas de cierre del Gantt son propuestas del equipo.
+La entrega institucional corresponde al **23/12/2026**. La mesa de defensa está confirmada para ese día a las **17:00**, en modalidad **virtual**. El Gantt distingue los hitos cumplidos del ensayo pendiente y de la defensa prevista.
 
 Las instrucciones y evidencias de la [entrega de noviembre](../entrega-2026/README.md) se conservan únicamente como antecedentes.
