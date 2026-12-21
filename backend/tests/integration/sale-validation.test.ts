@@ -71,7 +71,7 @@ test('T75: validaciones originales, historia de pago, permisos y actualización 
       if (state === 'refunded') await owner.query("SELECT sgci.record_refund($1,$2,$3,5.00,'2026-11-23','Devolución previa',true,NULL,NULL)", [actor, id, payment]);
     }
     const before = await snapshots();
-    assert.deepEqual(await applyMigrations(owner), ['0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql', '0023_qr_presentation.sql', '0024_point_cancel_response.sql', '0025_expense_observations.sql']);
     assert.deepEqual(await snapshots(), before);
     assert.equal((await owner.query('SELECT count(*) FROM sgci.sales WHERE consolidation_validation IS NOT NULL')).rows[0].count, '0');
     assert.equal((await oldAuth.authenticate(admin.token, 'WEB')).userId, actor);

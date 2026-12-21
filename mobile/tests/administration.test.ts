@@ -14,6 +14,16 @@ const summary = () => ({ ...period, timeZone: 'America/Argentina/Buenos_Aires', 
 const response = (data: unknown) => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
 const deferred = () => { let resolve!: (result: AdminResult) => void; const promise = new Promise<AdminResult>(done => { resolve = done; }); return { promise, resolve }; };
 
+test('B2 detalle de gasto compatible con respuestas históricas y observaciones opcionales', () => {
+  const detail = (observations:unknown) => parseAdministration({expense:{...expense(),observations}},{kind:'expense',id:id(2)});
+  for (const notes of [undefined,null,'a','💡'.repeat(500)]) {
+    const result=detail(notes);
+    assert.equal(result.kind,'expense');
+    if (result.kind==='expense') assert.equal(result.expense.observations,notes);
+  }
+  for (const invalid of [true,'x'.repeat(501),'\u0001']) assert.equal(detail(invalid).kind,'invalid');
+});
+
 test('gasto vigente y baja conservan datos e identidades históricos, importes exactos y fechas reales', () => {
   const original = { ...expense(), amount: '9007199254740993.01' };
   assert.equal(displayPrice(parseExpense(original)!.amount), 'ARS 9.007.199.254.740.993,01');
@@ -83,4 +93,29 @@ test('edición de filtros, otra consulta y desmontaje descartan respuestas tard�
   assert.equal(second.getSnapshot().query.kind, 'summary');
   const last = deferred(); const closed = new AdministrationStore(() => last.promise, query);
   const closing = closed.load(); closed.dispose(); last.resolve({ kind: 'expenses', expenses: [], next: null }); await closing; assert.equal(closed.getSnapshot().kind, 'loading');
+});
+
+test('gastos combina criterio, rango, estado y cursor de tabla sin confundirlo con el cursor corto', async () => {
+  const q = 'Histórico %_+';
+  const after = 'a'.repeat(2048);
+  const table = { query: q, limit: 25, total: '101', offset: '100', expenses: [expense()], next: null };
+  const client = createAdministrationApi('https://example.invalid/api', async (url, init) => {
+    assert.equal(init?.method, 'GET');
+    assert.deepEqual(Object.fromEntries(new URL(String(url)).searchParams), { ...period, q, state: 'VIGENTE', limit: '25', after });
+    return response(table);
+  });
+  const request = { kind: 'expenses', after, q, filter: { ...period, state: 'VIGENTE' } } as const;
+  const result = await client('local', request);
+  assert.equal(result.kind, 'expenses');
+  assert.equal(result.meta?.offset, '100');
+  assert.equal((await client('local', { ...request, after: after + 'a' })).kind, 'invalid');
+  assert.equal(parseAdministration(table, { ...request, filter: { ...period, state: 'BAJA' } }).kind, 'invalid');
+  assert.equal(parseAdministration(table, { ...request, q: '' }).kind, 'invalid');
+  const late = deferred();
+  const store = new AdministrationStore(() => late.promise, request);
+  const pending = store.load();
+  store.clear();
+  late.resolve(result);
+  await pending;
+  assert.equal(store.getSnapshot().kind, 'idle');
 });

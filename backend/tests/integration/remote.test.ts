@@ -6,7 +6,7 @@ import { createDatabasePool } from '../../src/db/pool.ts';
 import { applyMigrations, verifyMigrations } from '../../src/db/migrations.ts';
 import { verifyRuntimeRole } from '../../src/remote-config.ts';
 
-test('despliegue: 22 migraciones idempotentes y rol HTTP sin DDL, cambio de rol ni migraciones', async t => {
+test('despliegue: migraciones idempotentes y rol HTTP sin DDL, cambio de rol ni migraciones', async t => {
   const config = readDatabaseConfig(process.env);
   assert.equal(process.env.NODE_ENV, 'test');
   assert.match(config.database, /^sgci_[a-z0-9_]*test$/);
@@ -18,7 +18,7 @@ test('despliegue: 22 migraciones idempotentes y rol HTTP sin DDL, cambio de rol 
   const app = createDatabasePool({ ...config, user: appUser, password: process.env.SGCI_TEST_APP_PASSWORD! });
   t.after(async () => { await app.end(); await owner.end(); });
   await owner.query('DROP SCHEMA IF EXISTS sgci CASCADE');
-  assert.equal((await applyMigrations(owner)).length, 22);
+  assert.equal((await applyMigrations(owner)).length, 25);
   assert.equal((await applyMigrations(owner)).length, 0);
   await owner.query(`REVOKE ALL ON DATABASE "${config.database}" FROM PUBLIC`);
   await owner.query(`GRANT CONNECT ON DATABASE "${config.database}" TO "${appUser}"`);

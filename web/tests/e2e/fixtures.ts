@@ -1,7 +1,13 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
-import { test as base } from '@playwright/test';
+import { test as base, type Page } from '@playwright/test';
+
+export async function submitLogin(page: Page, username: string, password: string) {
+  await page.getByLabel('Usuario', { exact: true }).fill(username);
+  await page.getByLabel('Contraseña', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+}
 
 // Only starts/stops the child created here; never stops an existing backend.
 export function authData(action: 'external-payments' | 'prepare' | 'deactivate' | 'expire-idle' | 'expire-absolute' | 'products' | 'products-pages' | 'products-search' | 'products-tables' | 'hide-product' | 'stock-history' | 'stock-tables' | 'sales-pages' | 'sale-lines' | 'cash-approved-only' | 'expenses-pages' | 'expense-tables' | 'expenses-total') {

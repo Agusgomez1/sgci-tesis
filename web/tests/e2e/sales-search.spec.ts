@@ -1,12 +1,11 @@
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 const id = (n: number) => `10000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
-const searchInput = (page: Page) => page.getByLabel('Nombre o código interno', { exact: true });
+const searchInput = (page: Page) => page.getByLabel('Nombre o código interno, código de barras o descripción', { exact: true });
 const options = (page: Page) => page.getByRole('button', { name: /^Seleccionar / });
 async function enter(page: Page, password: string, username = 'e2e.admin') {
   authData('products'); authData('products-search'); await page.goto('/#/ventas');
-  await page.getByLabel('Usuario', { exact: true }).fill(username); await page.getByLabel('Contraseña', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Ingresar', exact: true }).click(); await expect(page.getByLabel('Código de barras')).toBeEnabled();
+  await submitLogin(page, username, password); await expect(page.getByLabel('Código de barras')).toBeEnabled();
 }
 async function search(page: Page, term: string) {
   if (!await page.getByRole('dialog', { name: 'Buscar producto' }).count()) await page.getByRole('button', { name: 'Buscar producto', exact: true }).click();
@@ -17,6 +16,10 @@ test.beforeEach(async ({ backend }) => { void backend; });
 for (const username of ['e2e.admin','e2e.cajero']) test(`T66 buscador secundario más allá de100/1000, teclado y carrito: ${username}`, async ({ page, credentials }, info) => {
   await enter(page, credentials.password, username); const saleId = page.url().split('/').at(-1)!;
   await expect(searchInput(page)).toHaveCount(0); await expect(page.getByLabel('Producto',{exact:true})).toHaveCount(0);
+  await search(page, 'cripción de prueba');
+  await expect(options(page)).toHaveCount(1);
+  await expect(options(page)).toContainText('ACT-01');
+  await searchInput(page).press('Escape');
   const queries: string[] = []; page.on('request', r => { if (r.url().includes('/products/search?')) queries.push(r.url()); });
   for (const n of [101,1001,1201]) {
     await search(page, `P-${String(n).padStart(4,'0')}`); await expect(options(page)).toHaveCount(1);

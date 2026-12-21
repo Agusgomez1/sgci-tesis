@@ -57,3 +57,37 @@ test('tabla de movimientos valida metadatos, producto y día local de las filas'
   assert.equal(parseMovementTablePage({...page,total:'0'},id,criteria),null);
   assert.equal(parseMovementTablePage(page,id,{...criteria,q:'otro'}),null);
 });
+
+test('B1 el cursor global se conserva opaco aunque todas las versiones de stock sean iguales', () => {
+  // Cursor e identificadores de la primera página de GET /api/stock/movements
+  // en PostgreSQL aislado con 126 productos de una misma venta sintética.
+  const criteria = { q: '', limit: 10, after: null, from: '2026-12-01', through: '2026-12-31' };
+  const next = 'WzEsWyJnbG9iYWwtc3RvY2siLCIyMDI2LTEyLTAxIiwiMjAyNi0xMi0zMSIsIiIsMTAsbnVsbCxudWxsLCIiXSxbIjIwMjYtMTItMThUMjM6NDU6MjkuMDc4WiIsImVjZmE0Zjc3LTk3ZmItNGYxMS1hYzIyLWI0MmNhMGNkYTI0ZSJdXQ';
+  const movements = [
+    'ff05025f-c788-4778-93cf-e99b4a7e3d42',
+    'fc329b55-a276-43ee-8f08-b1f581b1820b',
+    'fa082aac-bd7d-4cbc-8995-1a16b0e0fb49',
+    'f5246766-3cbd-462e-8bdb-0d7f77554d2a',
+    'f5026db1-410a-4bb5-85a5-596235eb2d1b',
+    'f4b2b0ab-e10f-4938-8208-0c4ae0008242',
+    'f16c6106-e0cb-468c-a8dd-76eaf10c0e5c',
+    'ed9b2aa7-1762-415d-a936-ff8efd08c81b',
+    'ed971494-2264-4bbd-89d0-6257d373102a',
+    'ecfa4f77-97fb-4f11-ac22-b42ca0cda24e',
+  ].map((movementId, index) => ({
+    id: movementId, occurredAt: '2026-12-18T23:45:29.078Z', type: 'VENTA', saleId: id,
+    product: { id: `10000000-0000-0000-0000-${String(index).padStart(12, '0')}`, code: 'P' + index, name: 'Artículo' },
+    previousStock: 3, stock: 2, difference: -1, stockVersion: '1', responsible: review.responsible, reason: 'Venta',
+  }));
+  const page = { movements, next, total: '126', offset: '0', limit: 10, query: '' };
+  assert.deepEqual(parseMovementTablePage(page, null, criteria, true), page);
+  for (const invalid of [null, '', next + '=', 'a'.repeat(2049), 1]) {
+    assert.equal(parseMovementTablePage({ ...page, next: invalid }, null, criteria, true), null);
+  }
+  assert.equal(parseMovementTablePage({ ...page, offset: '10' }, null, { ...criteria, after: next }, true), null);
+  assert.equal(parseMovementTablePage({ ...page, movements: movements.toReversed() }, null, criteria, true), null);
+  const first = movements[0]!;
+  const individual = { movements: [first], next: first.stockVersion };
+  assert.deepEqual(parseMovementPage(individual, first.product.id), individual);
+  assert.equal(parseMovementPage({ ...individual, next }, first.product.id), null);
+});

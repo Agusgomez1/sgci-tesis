@@ -1,7 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readApiBase, sessionKey } from '../src/config.ts';
+import { isAcademicProfile, readApiBase, sessionKey } from '../src/config.ts';
 import { createSessionApi, parseSession } from '../src/api.ts';
+
+test('APK académico exige la procedencia remota sintética sin QR', () => {
+  const valid = { academicRemote: true, training: true, simulatedQr: false };
+  assert.equal(isAcademicProfile(valid), true);
+  const simulated = { ...valid, simulatedQr:true, simulatedPoint:true, academicPayments:'simulated' };
+  assert.equal(isAcademicProfile(simulated),true);
+  assert.equal(isAcademicProfile({...simulated,academicPayments:'recovery'}),true);
+  for(const invalid of [{simulatedQr:false},{simulatedPoint:false},{training:false},{academicRemote:false},{academicPayments:'official'}])
+    assert.equal(isAcademicProfile({...simulated,...invalid}),false);
+  for (const value of [null, {}, { ...valid, training: false }, { ...valid, simulatedQr: true },
+    { ...valid, academicRemote: 'true' }, { training: true, simulatedQr: false }]) {
+    assert.equal(isAcademicProfile(value), false);
+  }
+});
 
 const token = 'a'.repeat(43);
 const user = { userId: 'one', username: 'caja.uno', displayName: 'Caja', role: 'CAJERO', channel: 'MOBILE', expiresAt: new Date(Date.now() + 60_000).toISOString() };

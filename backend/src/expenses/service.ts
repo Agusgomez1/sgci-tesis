@@ -76,15 +76,15 @@ export class ExpenseService {
   }
   async get(principal: Principal, value: unknown) {
     authorize(principal, 'expenses.read');
-    const { rows } = await this.pool.query<ExpenseRow>(`SELECT ${columns} FROM sgci.expenses WHERE id=$1`, [productId(value)]);
+    const { rows } = await this.pool.query<ExpenseRow & { observations: string | null }>(`SELECT ${columns},observations FROM sgci.expenses WHERE id=$1`, [productId(value)]);
     if (!rows[0]) throw new HttpError('NOT_FOUND');
-    return present(rows[0]);
+    return { ...present(rows[0]), observations: rows[0].observations };
   }
   async create(principal: Principal, body: unknown) {
     authorize(principal, 'expenses.manage');
     const input = expenseInput(body);
-    await domain(() => this.pool.query('SELECT sgci.record_expense($1,$2,$3,$4,$5)',
-      [principal.userId, input.id, input.spentOn, input.concept, input.amount]));
+    await domain(() => this.pool.query('SELECT sgci.record_expense($1,$2,$3,$4,$5,$6)',
+      [principal.userId, input.id, input.spentOn, input.concept, input.amount, input.observations]));
     return this.get(principal, input.id);
   }
   async void(principal: Principal, value: unknown, body: unknown) {

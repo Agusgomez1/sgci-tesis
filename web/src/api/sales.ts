@@ -1,3 +1,4 @@
+import {validAssistedFlag,type AssistedFlag} from '../../../backend/src/shared/assisted-fiscal.ts';
 import { validPaymentMetadata, validRefundEvidence } from '../../../backend/src/shared/payments.ts';
 import type { PaymentMetadata, PaymentMethod } from '../../../backend/src/shared/payments.ts';
 import { requestJson } from './http.ts';
@@ -7,6 +8,8 @@ import type { ProductResult } from './products.ts';
 import { parseSaleValidation } from '../../../backend/src/shared/sale-validation.ts';
 import type { SaleValidation } from '../../../backend/src/shared/sale-validation.ts';
 
+import { validFiscalHistory } from '../../../backend/src/shared/fiscal-history.ts';
+import type { FiscalHistory } from '../../../backend/src/shared/fiscal-history.ts';
 export type SaleState = 'PENDIENTE' | 'CONFIRMADA' | 'CANCELADA' | 'ANULADA';
 interface Identity { id: string; username: string; displayName: string }
 export interface SaleItem { productId: string; quantity: number }
@@ -14,7 +17,8 @@ export interface SaleLine extends SaleItem { code: string; name: string; descrip
 export interface SaleSummary {
   id: string; responsible: Identity; state: SaleState; currency: 'ARS'; total: string;
   createdAt: string; reviewedAt: string; revisionId: string; fixedAt: string | null; confirmedAt: string | null;
-  fiscalObligation: 'PENDIENTE' | null; invoice: null;
+  paymentDemo?: {accepting:boolean;qrData:string|null;retry:'dispatch'|'replay'|null};
+  fiscalObligation: 'PENDIENTE' | null; invoice: null; fiscalSimulation?: FiscalHistory; assistedFiscal?: AssistedFlag;
   consolidation: { requiresAdministrator: boolean; reason: 'PRODUCT_INACTIVE' | 'INSUFFICIENT_STOCK' | 'CONSOLIDATION_FAILED' | null; blockedAt: string | null; validation?: SaleValidation };
   payment: (PaymentMetadata & { id: string; state: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'CANCELADO'; amount: string; currency: 'ARS'; createdAt: string; receivedAt: string | null; responsible: Identity }) | null;
   actions: { cancel: boolean; confirm: boolean; recordRefund: boolean; cancelRefunded: boolean };
@@ -39,10 +43,15 @@ const validRefundDay = (v: unknown): v is string => typeof v === 'string' && /^\
 export function parseSaleSummary(value: unknown): SaleSummary | null {
   if (!value || typeof value !== 'object') return null;
   const s = value as Partial<SaleSummary>;
+  const demo=s.paymentDemo;
+  if(demo!==undefined && (!demo || typeof demo.accepting!=='boolean' || s.fiscalSimulation!==undefined ||
+      (demo.qrData!==null && (demo.qrData!=='SGCI-ENSAYO-SIN-VALOR:'+s.id || s.payment?.channel!=='QR')) ||
+      (demo.retry!==null && demo.retry!=='dispatch' && demo.retry!=='replay') ||
+      (s.payment && s.payment.method!=='EFECTIVO' && s.payment.simulated!==true))) return null;
   if (!uuid(s.id) || !identity(s.responsible) || !['PENDIENTE', 'CONFIRMADA', 'CANCELADA', 'ANULADA'].includes(s.state ?? '') ||
       s.currency !== 'ARS' || !money(s.total) || !uuid(s.revisionId) || !instant(s.createdAt) || !instant(s.reviewedAt) ||
       !(s.fixedAt === null || instant(s.fixedAt)) || !(s.confirmedAt === null || instant(s.confirmedAt)) ||
-      !(s.fiscalObligation === null || s.fiscalObligation === 'PENDIENTE') || s.invoice !== null) return null;
+      !(s.fiscalObligation === null || s.fiscalObligation === 'PENDIENTE') || s.invoice !== null || (s.assistedFiscal !== undefined && (!validAssistedFlag(s.assistedFiscal) || s.fiscalSimulation !== undefined)) || (s.fiscalSimulation !== undefined && !validFiscalHistory(s.fiscalSimulation))) return null;
   const c = s.consolidation;
   if (!c || typeof c.requiresAdministrator !== 'boolean' || (c.requiresAdministrator
     ? !['PRODUCT_INACTIVE', 'INSUFFICIENT_STOCK', 'CONSOLIDATION_FAILED'].includes(c.reason ?? '') || !instant(c.blockedAt)
@@ -73,7 +82,7 @@ export function parseSaleSummary(value: unknown): SaleSummary | null {
   if (r !== null && (!r || !['CANCELACION', 'CONFIRMACION'].includes(r.kind) || !instant(r.at) || !identity(r.responsible) ||
       typeof r.noCashReceived !== 'boolean' || (r.previousBlocker === null ? r.previousBlockedAt !== null :
         !['PRODUCT_INACTIVE', 'INSUFFICIENT_STOCK', 'CONSOLIDATION_FAILED'].includes(r.previousBlocker) || !instant(r.previousBlockedAt)) ||
-      (r.kind === 'CANCELACION' ? s.state !== 'CANCELADA' || (r.noCashReceived ? r.refundId !== null : !uuid(r.refundId) || r.refundId !== refund?.id) : s.state !== 'CONFIRMADA' || r.noCashReceived || r.refundId !== null))) return null;
+      (r.kind === 'CANCELACION' ? s.state !== 'CANCELADA' || (r.noCashReceived ? r.refundId !== null : !uuid(r.refundId) || r.refundId !== refund?.id) : !['CONFIRMADA','ANULADA'].includes(s.state!) || r.noCashReceived || r.refundId !== null))) return null;
   if (s.state === 'CANCELADA' && (r?.kind !== 'CANCELACION' || s.confirmedAt !== null || s.fiscalObligation !== null ||
       (r?.refundId ? p?.state !== 'APROBADO' : p !== null && !['RECHAZADO', 'CANCELADO'].includes(p.state)))) return null;
   return { ...s, consolidation: { requiresAdministrator: c.requiresAdministrator, reason: c.reason, blockedAt: c.blockedAt,
@@ -121,10 +130,10 @@ export function parseSalePage(value: unknown): SalePage | null {
 export function quantityInput(value: string): number | null {
   return /^\d+$/.test(value) && Number(value) > 0 && Number(value) <= 2147483647 ? Number(value) : null;
 }
-function url(path: string) { return `${readSessionBase(import.meta.env.VITE_API_BASE_URL, window.location.origin)}/sales${path}`; }
+export function salesUrl(path: string) { return `${readSessionBase(import.meta.env.VITE_API_BASE_URL, window.location.origin)}/sales${path}`; }
 export async function requestSale(id: string, signal: AbortSignal, action = '', body?: unknown, after?: { id: string; revision: string }): Promise<ProductResult<Sale>> {
   const query = after ? `?${new URLSearchParams({ after: after.id, revisionId: after.revision })}` : '';
-  const result = await requestJson(url(`${action === 'create' ? '' : `/${id}${action ? `/${action}` : ''}`}${query}`),
+  const result = await requestJson(salesUrl(`${action === 'create' ? '' : `/${id}${action ? `/${action}` : ''}`}${query}`),
     { credentials: 'same-origin', errorCodes: ['INVALID_INPUT', 'SALE_CHANGED', 'SALE_FIXED', 'SALE_UNAVAILABLE', 'CASH_NOT_RECEIVED', 'PAYMENT_CONFLICT', 'REFUND_CONFLICT', 'SALE_REFUNDED'],
       saleValidation: true, ...(body === undefined ? {} : { method: 'POST' as const, body }) }, { signal });
   if (result.kind !== 'data') return result;
@@ -133,7 +142,7 @@ export async function requestSale(id: string, signal: AbortSignal, action = '', 
 }
 export async function listSales(filter: SaleFilter, after: string | null, signal: AbortSignal): Promise<ProductResult<SalePage>> {
   const query = new URLSearchParams({ from: filter.from, through: filter.through, limit: String(filter.limit ?? 100), ...(filter.state ? { state: filter.state } : {}), ...(after ? { after } : {}) });
-  const result = await requestJson(url(`?${query}`), { credentials: 'same-origin' }, { signal });
+  const result = await requestJson(salesUrl(`?${query}`), { credentials: 'same-origin' }, { signal });
   if (result.kind !== 'data') return result;
   const page = parseSalePage(result.value);
   return page && page.limit === (filter.limit ?? 100) ? { kind: 'data', value: page } : { kind: 'invalid-response' };

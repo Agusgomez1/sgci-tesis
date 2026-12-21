@@ -41,12 +41,13 @@ export function SaleProductSelector({ store, busy, onAdd, returnToCode }: { stor
     const index = buttons.findIndex(button => button === document.activeElement);
     if (buttons.length) buttons[index < 0 ? (delta > 0 ? 0 : buttons.length - 1) : (index + delta + buttons.length) % buttons.length]?.focus();
   };
-  return <><button type="button" className="secondary sale-search-trigger" disabled={busy} onClick={() => { setTerm(''); setPage(null); setQuery({ term: '', after: null }); setOpen(true); }}>Buscar producto</button>
-    {open && createPortal(<dialog ref={dialog} className="sale-search-dialog" aria-labelledby="sale-search-title"
+  return <><div className="manual-lookup"><span>Búsqueda manual</span>
+      <button type="button" className="secondary sale-search-trigger" disabled={busy} onClick={() => { setTerm(''); setPage(null); setQuery({ term: '', after: null }); setOpen(true); }}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg> Buscar producto</button></div>
+    {open && createPortal(<dialog inert={store.isVerifying()} ref={dialog} className="sale-search-dialog" aria-labelledby="sale-search-title"
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } }}
-      onCancel={event => { event.preventDefault(); close(); }}>
+      onCancel={event => { event.preventDefault(); if (!store.isVerifying()) close(); }}>
       <div className="sale-search-heading"><h2 id="sale-search-title">Buscar producto</h2><button type="button" className="secondary" onClick={close}>Cerrar búsqueda</button></div>
-      <label htmlFor="sale-search">Nombre o código interno</label>
+      <label htmlFor="sale-search">Nombre o código interno, código de barras o descripción</label>
       <input ref={input} id="sale-search" type="search" value={term} autoComplete="off" aria-describedby="sale-search-help" onChange={event => {
         setTerm(event.target.value); setPage(null); setLoading(true); setQuery({ term: event.target.value.trim(), after: null });
       }} onKeyDown={event => {

@@ -8,12 +8,13 @@ import { normalizeUsername } from './identity.ts';
 import type { Channel, Principal, Role } from './identity.ts';
 import { dummyPasswordHash, hashPassword, verifyPassword } from './password.ts';
 
-interface User {
+interface SessionUser {
   id: string; username: string; display_name: string; role: Role;
-  active: boolean; password_hash: string; session_version: number;
+  active: boolean; session_version: number;
 }
+interface User extends SessionUser { password_hash: string }
 interface Session {
-  user_id: string; user_version: number; channel: Channel;
+  user_version: number; channel: Channel;
   last_seen_at: Date; expires_at: Date; revoked_at: Date | null;
 }
 interface Limit { key: string; failures: Date[]; blocked_until: Date | null }
@@ -28,7 +29,7 @@ export function normalizeIp(ip: string): string {
   throw new HttpError('INVALID_INPUT');
 }
 
-function principal(user: User, channel: Channel, expiresAt: Date): Principal {
+function principal(user: SessionUser, channel: Channel, expiresAt: Date): Principal {
   return Object.freeze({ userId: user.id, username: user.username, displayName: user.display_name,
     role: user.role, channel, expiresAt });
 }
@@ -81,19 +82,21 @@ export class AuthService {
     return result;
   }
 
-  async authenticate(token: string, channel: Channel, logout = false): Promise<Principal> {
+  async authenticate(token: string, channel: Channel, logout = false, passive = false): Promise<Principal> {
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new HttpError('UNAUTHENTICATED');
     return withTransaction(this.pool, async client => {
       const hash = digest(token);
       // User first, then session: consistent with password reset/deactivation in later increments.
-      const user = (await client.query<User>(`SELECT u.* FROM sgci.users u JOIN sgci.sessions s ON s.user_id = u.id
+      const user = (await client.query<SessionUser>(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.session_version
+        FROM sgci.users u JOIN sgci.sessions s ON s.user_id = u.id
         WHERE s.token_hash = $1 FOR SHARE OF u`, [hash])).rows[0];
-      const session = (await client.query<Session>('SELECT * FROM sgci.sessions WHERE token_hash = $1 FOR UPDATE', [hash])).rows[0];
+      const session = (await client.query<Session>(`SELECT user_version, channel, last_seen_at, expires_at, revoked_at
+        FROM sgci.sessions WHERE token_hash = $1 FOR UPDATE`, [hash])).rows[0];
       const time = await now(client);
       if (!user?.active || !session || session.revoked_at || session.channel !== channel ||
           session.user_version !== user.session_version || session.expires_at <= time ||
           session.last_seen_at.getTime() + this.config.idleMs <= time.getTime()) throw new HttpError('UNAUTHENTICATED');
-      await client.query(logout
+      if (logout || !passive) await client.query(logout
         ? 'UPDATE sgci.sessions SET revoked_at = $2 WHERE token_hash = $1'
         : 'UPDATE sgci.sessions SET last_seen_at = $2 WHERE token_hash = $1', [hash, time]);
       return principal(user, channel, session.expires_at);

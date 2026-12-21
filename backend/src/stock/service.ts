@@ -4,6 +4,7 @@ import { authorize } from '../auth/identity.ts';
 import type { Principal } from '../auth/identity.ts';
 import { businessDayBounds } from '../db/dates.ts';
 import { HttpError } from '../http/errors.ts';
+import { exactFields } from '../http/input.ts';
 import { productId } from '../products/service.ts';
 import { validateDateRange } from '../shared/dates.ts';
 import { descriptiveText, tableCursor, tablePosition, tableQuery } from '../shared/table-query.ts';
@@ -14,14 +15,9 @@ interface Review {
   counted_stock: number; reason: string; reviewed_at: Date; confirmed_at: Date | null;
 }
 interface Movement {
-  id: string; product_id: string; responsible_id: string; type: 'AJUSTE' | 'VENTA'; sale_id: string | null; product_code: string; product_name: string;
+  id: string; product_id: string; responsible_id: string; type: 'AJUSTE' | 'VENTA' | 'ANULACION'; sale_id: string | null; product_code: string; product_name: string;
   username: string; display_name: string; difference: number; previous_stock: number; stock: number;
   stock_version: string; reason: string; occurred_at: Date;
-}
-function exactFields(value: unknown, keys: string[]): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.keys(value).sort().join(',') !== keys.sort().join(',')) throw new HttpError('INVALID_INPUT');
-  return value as Record<string, unknown>;
 }
 export function adjustmentInput(body: unknown) {
   const value = exactFields(body, ['count', 'reason']);
@@ -51,7 +47,7 @@ export function movementTableFilter(id: string, query: Record<string, unknown>) 
   return { from, through, term, limit, scope, after };
 }
 function presentMovement(row: Movement) {
-  return { id: row.id, type: row.type, ...(row.type === 'VENTA' ? { saleId: row.sale_id } : {}),
+  return { id: row.id, type: row.type, ...(row.type !== 'AJUSTE' ? { saleId: row.sale_id } : {}),
     product: { id: row.product_id, code: row.product_code, name: row.product_name },
     responsible: { id: row.responsible_id, username: row.username, displayName: row.display_name },
     difference: row.difference, previousStock: row.previous_stock, stock: row.stock, stockVersion: row.stock_version,
@@ -106,6 +102,52 @@ export class StockService {
       }
       throw error;
     }
+  }
+  async globalHistory(principal: Principal, query: Record<string, unknown>) {
+    authorize(principal, 'stock.history');
+    exactFields(query, ['from', 'through'], ['q', 'limit', 'after', 'type', 'productId', 'responsible']);
+    const { from, through } = movementFilter({ from: query.from, through: query.through });
+    const { term, limit } = tableQuery(query);
+    const responsible = tableQuery({ q: query.responsible }).term;
+    const product = query.productId === undefined ? null : productId(query.productId).toLowerCase();
+    const type = query.type;
+    if (type !== undefined && type !== 'VENTA' && type !== 'AJUSTE' && type !== 'ANULACION') throw new HttpError('INVALID_INPUT');
+    const scope = ['global-stock', from, through, term, limit, product, type ?? null, responsible];
+    const position = tablePosition(query.after, scope);
+    const bounds = await businessDayBounds(this.pool, from, through);
+    let at: Date | null = null;
+    let id: string | null = null;
+    if (position) {
+      at = new Date(position[0]!);
+      if (position.length !== 2 || !Number.isFinite(at.getTime()) || at.toISOString() !== position[0] ||
+          at < bounds.start || at >= bounds.endExclusive) throw new HttpError('INVALID_INPUT');
+      id = productId(position[1]);
+    }
+    // occurred_at is timestamptz(3). The UUID breaks ties even across products.
+    // Count and page share a single snapshot; join only the selected rows.
+    const { rows } = await this.pool.query<Movement & { total: string; page_offset: string }>(`
+      WITH filtered AS MATERIALIZED (
+        SELECT id, occurred_at FROM sgci.stock_movements
+        WHERE occurred_at >= $1 AND occurred_at < $2
+          AND ($3::uuid IS NULL OR product_id=$3)
+          AND ($4::text IS NULL OR type=$4)
+          AND ($5::text='' OR strpos(${descriptiveText('product_name')},${descriptiveText('$5::text')})>0
+            OR strpos(lower(product_code),lower($5))>0)
+          AND ($6::text='' OR strpos(${descriptiveText('display_name')},${descriptiveText('$6::text')})>0
+            OR strpos(lower(username),lower($6))>0)
+      ), meta AS (
+        SELECT count(*)::text total,
+          count(*) FILTER (WHERE (occurred_at,id)>=($7::timestamptz,$8::uuid))::text page_offset FROM filtered
+      ), page AS (
+        SELECT id FROM filtered WHERE $7::timestamptz IS NULL OR (occurred_at,id)<($7,$8)
+        ORDER BY occurred_at DESC,id DESC LIMIT $9
+      ), details AS (SELECT m.* FROM sgci.stock_movements m JOIN page USING(id))
+      SELECT details.*,meta.* FROM meta LEFT JOIN details ON true ORDER BY occurred_at DESC,id DESC`,
+    [bounds.start, bounds.endExclusive, product, type ?? null, term, responsible, at, id, limit + 1]);
+    const movements = rows.filter(row => row.id !== null).slice(0, limit).map(presentMovement);
+    const last = movements.at(-1);
+    return { movements, next: last && rows.length > limit ? tableCursor(scope, [last.occurredAt.toISOString(), last.id]) : null,
+      query: term, limit, total: rows[0]!.total, offset: rows[0]!.page_offset };
   }
   async history(principal: Principal, value: unknown, query: Record<string, unknown>) {
     authorize(principal, 'stock.history');

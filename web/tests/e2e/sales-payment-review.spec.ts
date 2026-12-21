@@ -1,11 +1,11 @@
 import { addProduct } from './sale-helpers.ts';
 import type { Page } from '@playwright/test';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 const productId = '00000000-0000-0000-0000-000000000001';
 const headers = { Origin: 'http://127.0.0.1:5179' };
 async function enter(page: Page, password: string, username = 'e2e.admin') {
-  authData('products'); await page.goto('/#/ventas'); await page.getByLabel('Usuario',{exact:true}).fill(username);
-  await page.getByLabel('Contraseña',{exact:true}).fill(password); await page.getByRole('button',{name:'Ingresar',exact:true}).click();
+  authData('products'); await page.goto('/#/ventas');
+  await submitLogin(page, username, password);
   await expect(page.getByLabel('Código de barras',{exact:true})).toBeEnabled();
 }
 async function add(page: Page, quantity='1') {
@@ -65,4 +65,20 @@ test('T70 doble clic y respuesta perdida recuperan la misma preparación, sin pa
   await expect(page.getByRole('heading',{name:'Revisión y medio de pago'})).toHaveCount(0);
   await page.unrouteAll(); await page.getByRole('button',{name:'Consultar resultado',exact:true}).click();
   await expect(page.getByLabel(/^Acepto este detalle/)).not.toBeChecked(); const sale=await stored(page); expect(sale.id).toBe(id); expect(sale.payment).toBeNull();
+});
+
+test('Ir a pagar espera el fin de una revalidación lenta antes de enfocar la revisión', async ({ page, credentials }) => {
+  await enter(page, credentials.password);
+  await add(page);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/auth/session', async route => { await gate; await route.continue(); });
+  try {
+    await page.getByRole('button', { name: 'Ir a pagar', exact: true }).click();
+    await expect(page.locator('.app-shell')).toHaveAttribute('inert', '');
+    await expect(page.locator('.review-actions h3')).toBeAttached();
+  } finally { release(); }
+  await expect(page.getByRole('heading', { name: 'Revisión y medio de pago' })).toBeFocused();
+  await expect(page.getByLabel(/^Acepto este detalle/)).not.toBeChecked();
+  expect((await stored(page)).payment).toBeNull();
 });

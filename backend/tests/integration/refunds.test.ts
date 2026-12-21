@@ -69,7 +69,7 @@ test('devoluciones externas, integridad e intercalaciones reales en PostgreSQL',
   await t.test('actualiza desde 0009 con ventas/pagos/historia existentes sin fabricar regularizaciones', async () => {
     for (const state of ['prepared','started','confirmed','blocked','cancelled']) await setup(state);
     const before = await snapshot();
-    assert.deepEqual(await applyMigrations(owner), ['0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0010_external_refunds.sql', '0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql', '0023_qr_presentation.sql', '0024_point_cancel_response.sql', '0025_expense_observations.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.deepEqual(await snapshot(), before);
     assert.equal((await owner.query('SELECT count(*) FROM sgci.refunds')).rows[0].count, '0');

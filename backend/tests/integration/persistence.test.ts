@@ -57,7 +57,7 @@ const reconciliationMigration = '0022_local_reconciliation.sql';
   await writeFile(join(fixture, first), original);
   await writeFile(join(fixture, second), 'CREATE TABLE sgci.partial (id integer); SELECT 1 / 0;');
   t.after(async () => {
-    for (const name of [first, second, authMigration, cashierMigration, productMigration, stockMigration, saleMigration, cashMigration, queryMigration, resolutionMigration, refundMigration, closureMigration, expenseMigration, summaryMigration, barcodeMigration, validationMigration, externalMigration, resourceMigration, evidenceMigration, precisionMigration, adapterMigration, pollMigration, reconciliationMigration]) {
+    for (const name of [first, second, authMigration, cashierMigration, productMigration, stockMigration, saleMigration, cashMigration, queryMigration, resolutionMigration, refundMigration, closureMigration, expenseMigration, summaryMigration, barcodeMigration, validationMigration, externalMigration, resourceMigration, evidenceMigration, precisionMigration, adapterMigration, pollMigration, reconciliationMigration, '0023_qr_presentation.sql', '0024_point_cancel_response.sql', '0025_expense_observations.sql']) {
       try { await unlink(join(fixture, name)); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     }
@@ -69,7 +69,7 @@ const reconciliationMigration = '0022_local_reconciliation.sql';
     await assert.rejects(applyMigrations(pool, directory), { code: '22012' });
     assert.equal((await pool.query("SELECT to_regnamespace('sgci') AS schema")).rows[0].schema, null);
     const applied = await Promise.all([applyMigrations(pool), applyMigrations(pool)]);
-    assert.deepEqual(applied.flat(), [first, authMigration, cashierMigration, productMigration, stockMigration, saleMigration, cashMigration, queryMigration, resolutionMigration, refundMigration, closureMigration, expenseMigration, summaryMigration, barcodeMigration, validationMigration, externalMigration, resourceMigration, evidenceMigration, precisionMigration, adapterMigration, pollMigration, reconciliationMigration]);
+    assert.deepEqual(applied.flat(), [first, authMigration, cashierMigration, productMigration, stockMigration, saleMigration, cashMigration, queryMigration, resolutionMigration, refundMigration, closureMigration, expenseMigration, summaryMigration, barcodeMigration, validationMigration, externalMigration, resourceMigration, evidenceMigration, precisionMigration, adapterMigration, pollMigration, reconciliationMigration, '0023_qr_presentation.sql', '0024_point_cancel_response.sql', '0025_expense_observations.sql']);
     assert.deepEqual(await applyMigrations(pool), []);
     await verifyMigrations(pool);
     await writeFile(join(fixture, first), original.replace(/\r?\n/g, '\r\n'));
@@ -77,7 +77,7 @@ const reconciliationMigration = '0022_local_reconciliation.sql';
     await writeFile(join(fixture, resourceMigration), await readFile(new URL(`../../migrations/${resourceMigration}`, import.meta.url)));
     await writeFile(join(fixture, evidenceMigration), await readFile(new URL(`../../migrations/${evidenceMigration}`, import.meta.url)));
     await writeFile(join(fixture, precisionMigration), await readFile(new URL(`../../migrations/${precisionMigration}`, import.meta.url)));
-    for(const name of [adapterMigration,pollMigration,reconciliationMigration]) await writeFile(join(fixture,name),await readFile(new URL(`../../migrations/${name}`,import.meta.url)));
+    for(const name of [adapterMigration,pollMigration,reconciliationMigration, '0023_qr_presentation.sql', '0024_point_cancel_response.sql', '0025_expense_observations.sql']) await writeFile(join(fixture,name),await readFile(new URL(`../../migrations/${name}`,import.meta.url)));
     // Rebuild the fixture with all applied migrations, preserving CRLF on the first.
     await unlink(join(fixture, second));
     await writeFile(join(fixture, authMigration), await readFile(new URL(`../../migrations/${authMigration}`, import.meta.url)));
@@ -97,7 +97,7 @@ const reconciliationMigration = '0022_local_reconciliation.sql';
     assert.deepEqual(await applyMigrations(pool, directory), []);
     await writeFile(join(fixture, first), original + '\n-- changed after application');
     await assert.rejects(applyMigrations(pool, directory), /historial/);
-    assert.equal((await pool.query('SELECT count(*) FROM sgci.schema_migrations')).rows[0].count, '22');
+    assert.equal((await pool.query('SELECT count(*) FROM sgci.schema_migrations')).rows[0].count, '25');
   });
 
   await t.test('ARS, DATE e instantes conservan precisión; PostgreSQL rechaza fracciones de centavo y no finitos', async () => {

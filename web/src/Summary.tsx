@@ -1,3 +1,4 @@
+import { useDraft } from './useDraft.ts';
 import { useEffect, useState } from 'react';
 import { requestSummary } from './api/summary.ts';
 import type { CommercialSummary, SummaryPeriod } from './api/summary.ts';
@@ -7,12 +8,11 @@ import type { SessionStore } from './session.ts';
 
 const displayDay = (value: string) => value.split('-').reverse().join('/');
 export function Summary({ store }: { store: SessionStore }) {
-  const [draft, setDraft] = useState<SummaryPeriod>(() => {
-    const today = todayInBuenosAires(); return { from: today.slice(0, 8) + '01', through: today };
-  });
-  const [query, setQuery] = useState<SummaryPeriod | null>(draft);
+  const today = todayInBuenosAires();
+  const [draft, setDraft] = useDraft<SummaryPeriod>(store, 'summary:period', { from: today.slice(0, 8) + '01', through: today });
+  const [query, setQuery] = useDraft<SummaryPeriod | null>(store, 'summary:applied', draft);
   const [summary, setSummary] = useState<CommercialSummary | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!!query);
   const [message, setMessage] = useState('');
   useEffect(() => {
     if (!query) return;

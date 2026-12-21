@@ -7,5 +7,7 @@ export function readApiBase(value: unknown, development: boolean): string {
   return `${url.origin}/api`;
 }
 
+export { isAcademicProfile } from '../../backend/src/shared/payments.ts';
+
 // Separate credentials per API, with an injective encoding using SecureStore's allowed characters.
 export const sessionKey = (base: string) => 'sgci.session.' + base.replace(/[^a-zA-Z0-9.-]/g, char => `_${char.charCodeAt(0).toString(16)}_`);

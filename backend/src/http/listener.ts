@@ -25,7 +25,7 @@ export async function createWebRoutes(directory: string | undefined): Promise<Ro
   }
   const router = Router();
   // Only the built entry point and assets are public, never an arbitrary root file.
-  router.get(['/', '/index.html'], (_req, res) => res.sendFile(join(root, 'index.html')));
+  router.get(['/', '/index.html'], (_req, res) => res.sendFile('index.html', { root }));
   router.use('/assets', express.static(join(root, 'assets'), { dotfiles: 'deny', index: false, redirect: false }));
   return router;
 }

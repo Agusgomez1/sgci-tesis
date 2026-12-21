@@ -1,4 +1,6 @@
-# SGCI · Carpeta de entrega académica
+# Archivo documental · Noviembre de 2026
+
+> **Antecedente histórico del 28/11/2026.** Las versiones, accesos y pruebas de esta página pertenecen a ese corte. Para evaluar SGCI, consultá el [índice vigente](../entrega-final/README.md) y la [guía del proyecto](../../README.md).
 
 Francisco Gerardi y Agustín Gómez · Escuela Da Vinci · Analista de Sistemas.
 
@@ -23,6 +25,6 @@ Corte funcional `79c83e87a747a0d04eb9cbd057187341b4f7682f` del 27/11/2026. Actua
 
 [Instalación Web](instalacion/Web.md) · [Backend](instalacion/Backend.md) · [Android](instalacion/Android.md) · [Diagramas editables y exportados](diagramas/) · [170 casos de Calidad y SHA histórico](evidencia/TP2-048c96b5.csv). Los atlas [UML](diagramas/uml/README.md) y [DER](diagramas/der/README.md) incluyen fuentes nativas Draw.io, SVG y PDF por lámina. Arquitectura y componentes conservan sus fuentes DOT. Los gráficos UML y DER de la edición anterior permanecen como antecedentes en la raíz de diagramas.
 
-La instalación local y su APK x86_64 conservan su evidencia histórica. **Acceso actual:** [Web remota](https://sgci-academico.onrender.com) y [guía del APK ARM64](instalacion/Remoto.md). El [APK firmado](https://github.com/Agusgomez1/sgci-tesis/releases/download/academico-remoto-20261128/sgci-academico-arm64.apk) está publicado en la [Release privada](https://github.com/Agusgomez1/sgci-tesis/releases/tag/academico-remoto-20261128), con descarga autenticada y SHA-256 verificados. La prueba física, la fecha efectiva de presentación y el acceso individual del docente permanecen pendientes. Las contraseñas se comunican privadamente.
+El APK x86_64 y la [instalación ARM64 de noviembre](instalacion/Remoto.md) documentan ensayos anteriores. La [Release del 28 de noviembre](https://github.com/Agusgomez1/sgci-tesis/releases/tag/academico-remoto-20261128) conserva el paquete histórico. El instalador previsto para la entrega actual es el 0.2.3.
 
 El [resumen posmerge](evidencia/posmerge.txt) y las [relaciones físicas](evidencia/relaciones.csv) acompañan los documentos 03 y 07.

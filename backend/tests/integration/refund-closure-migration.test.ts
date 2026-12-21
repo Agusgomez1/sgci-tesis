@@ -41,7 +41,7 @@ test('0011 conserva devoluciones, resoluciones ordinarias y ventas de 0010 sin c
     }
     return values;
   };
-  const before = await snapshot(); assert.deepEqual(await applyMigrations(pool), ['0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql']);
+  const before = await snapshot(); assert.deepEqual(await applyMigrations(pool), ['0011_refunded_sale_closure.sql', '0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql', '0023_qr_presentation.sql', '0024_point_cancel_response.sql', '0025_expense_observations.sql']);
   assert.deepEqual(await snapshot(), before); assert.deepEqual(await applyMigrations(pool), []); await verifyMigrations(pool);
   assert.equal((await pool.query('SELECT count(*) FROM sgci.sales WHERE resolution_refund_id IS NOT NULL')).rows[0].count, '0');
 });

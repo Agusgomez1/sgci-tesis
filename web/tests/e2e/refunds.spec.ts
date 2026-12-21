@@ -1,13 +1,13 @@
 import { addProduct } from './sale-helpers.ts';
 import type { Page } from '@playwright/test';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 import { todayInBuenosAires } from '../../src/api/stock.ts';
 
 const productId = '00000000-0000-0000-0000-000000000001';
 const headers = { Origin: 'http://127.0.0.1:5179' };
 async function login(page: Page, password: string, username = 'e2e.admin') {
-  await page.goto('/#/ventas/historial'); await page.getByLabel('Usuario', { exact: true }).fill(username);
-  await page.getByLabel('Contraseña', { exact: true }).fill(password); await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await page.goto('/#/ventas/historial');
+  await submitLogin(page, username, password);
   await expect(page.getByRole('heading', { name: 'Historial de ventas', exact: true })).toBeVisible();
 }
 async function read(page: Page, id: string) {

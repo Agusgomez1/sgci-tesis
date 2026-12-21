@@ -16,8 +16,9 @@ export interface OrdersTransport { send(request: OrdersRequest): Promise<OrdersR
 export class OrdersTransportError extends Error {
   readonly category: 'UNAVAILABLE' | 'AUTHENTICATION' | 'HTTP' | 'RATE_LIMITED';
   readonly retryAt: number | undefined;
-  constructor(category: OrdersTransportError['category'], retryAt?: number) {
-    super(category); this.category = category; this.retryAt = retryAt;
+  readonly receivedStatus: number | null;
+  constructor(category: OrdersTransportError['category'], retryAt?: number, receivedStatus: number | null = null) {
+    super(category); this.category = category; this.retryAt = retryAt; this.receivedStatus = receivedStatus;
   }
 }
 export function retryAfterTime(value: string | undefined, now: number): number | undefined {
@@ -53,10 +54,12 @@ export class OrdersProvider implements ExternalProvider {
       const response = await Promise.race([this.transport.send({ ...q, signal: abort.signal }), new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => { abort.abort(); reject(new OrdersTransportError('UNAVAILABLE')); }, wait);
       })]);
-      if (this.now() >= deadline) throw new OrdersTransportError('UNAVAILABLE');
-      if (response.authenticated !== true || [401,403].includes(response.status)) throw new OrdersTransportError('AUTHENTICATION');
-      if (response.status === 429) throw new OrdersTransportError('RATE_LIMITED', retryAfterTime(response.retryAfter, this.now()));
-      if (!expected.includes(response.status)) throw new OrdersTransportError('HTTP');
+      const status = response.authenticated === true && Number.isInteger(response.status) &&
+        response.status >= 200 && response.status <= 599 ? response.status : null;
+      if (this.now() >= deadline) throw new OrdersTransportError('UNAVAILABLE', undefined, status);
+      if (response.authenticated !== true || [401,403].includes(response.status)) throw new OrdersTransportError('AUTHENTICATION', undefined, status);
+      if (response.status === 429) throw new OrdersTransportError('RATE_LIMITED', retryAfterTime(response.retryAfter, this.now()), status);
+      if (!expected.includes(response.status)) throw new OrdersTransportError('HTTP', undefined, status);
       return response;
     } catch (error) {
       if (error instanceof OrdersTransportError) throw error;
@@ -71,6 +74,11 @@ export class OrdersProvider implements ExternalProvider {
     const r = await this.request({ method: 'POST', path: '/v1/orders', body: o.creationBody, key: o.idempotencyKey }, [201], deadline);
     const checked = inspectOrder(o, r.body);
     if (checked.observation.outcome !== 'PENDING' || checked.atTerminal) throw new OrderContractError();
+    if (o.channel === 'QR') {
+      const value = (r.body as { type_response?: { qr_data?: unknown } }).type_response?.qr_data;
+      // An optional unusable dynamic code must never cause a second creation.
+      if (typeof value === 'string' && /^000201[ -~]{1,2042}$/.test(value)) checked.qrData = value;
+    }
     return checked;
   }
   async queryChecked(o: Readonly<ExternalOperation>, deadline: number, paymentId?: string, incident = false): Promise<CheckedOrder | CheckedRefund | null> {
@@ -80,11 +88,12 @@ export class OrdersProvider implements ExternalProvider {
     const r = await this.request({ method: 'GET', path: `/v1/orders/${o.externalId}` }, [200], deadline);
     return incident ? inspectIncidentOrder(o,r.body,paymentId??'') : inspectOrder(o, r.body, paymentId);
   }
-  async cancel(o: Readonly<ExternalOperation>, key: string, deadline: number): Promise<void> {
+  async cancel(o: Readonly<ExternalOperation>, key: string, deadline: number): Promise<'ACCEPTED' | 'POINT_ASYNC_202'> {
     this.correlate(o);
     // Only the accredited created/debit Point path. No at_terminal override header.
     if ((o.channel !== 'QR' && o.instrument !== 'DEBITO') || !/^ORD[A-Za-z0-9_-]{1,125}$/.test(o.externalId ?? '')) throw new OrderContractError();
-    await this.request({ method: 'POST', path: `/v1/orders/${o.externalId}/cancel`, key }, o.channel === 'POINT' ? [200] : [200,202], deadline);
+    const response = await this.request({ method: 'POST', path: `/v1/orders/${o.externalId}/cancel`, key }, [200,202], deadline);
+    return o.channel === 'POINT' && response.status === 202 ? 'POINT_ASYNC_202' : 'ACCEPTED';
   }
   async queryRefundChecked(o: Readonly<ExternalOperation>, deadline: number, paymentId: string) {
     this.correlate(o);

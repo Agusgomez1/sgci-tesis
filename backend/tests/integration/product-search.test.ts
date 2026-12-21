@@ -84,6 +84,18 @@ test('T65 búsqueda completa, paginación, permisos y medición dirigida con HTT
     for (const identity of identities) assert.equal((await search('COD-2001', null, identity)).products.length, 0);
     assert.equal((await (await call(`/${id(2001)}`)).json()).product.active, false);
     assert.equal((await call(`/${id(2001)}`, identities[1])).status, 404);
+    await owner.query(`UPDATE sgci.products SET description='Selección especial', barcode='000Z' || right(id::text, 4)
+      WHERE id <= $1 OR id = $2`, [id(111), id(2001)]);
+    for (const identity of identities) {
+      for (const q of ['selección', '000z']) {
+        const page = await search(q, null, identity);
+        assert.equal(page.products.length, 100);
+        assert.ok(page.next);
+        const rest = await search(q, page.next, identity);
+        assert.deepEqual([...page.products, ...rest.products].map(p => p.id), Array.from({ length: 111 }, (_, n) => id(n + 1)));
+        assert.equal(rest.next, null);
+      }
+    }
     const found: string[] = []; let after: string | null = null;
     do { const page = await search('', after); found.push(...page.products.map(p => p.id)); after = page.next; } while (after);
     assert.deepEqual(found, Array.from({length: 2000}, (_v,n) => id(n+1)));

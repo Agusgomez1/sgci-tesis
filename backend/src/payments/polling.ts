@@ -2,6 +2,7 @@ import type { Pool } from 'pg';
 import type { Principal } from '../auth/identity.ts';
 import { authorize } from '../auth/identity.ts';
 import { HttpError } from '../http/errors.ts';
+import type { ExternalResource } from '../sales/external.ts';
 import { ExternalPaymentService } from '../sales/external.ts';
 import type { ExternalOperation } from '../sales/provider.ts';
 import { assertLocalPaymentScope } from './local-scope.ts';
@@ -17,15 +18,17 @@ export class PaymentPolling {
   constructor(pool: Pool, scope?: LocalPaymentScope, now: () => number = Date.now) {
     this.pool = pool; this.scope = scope; this.now = now;
   }
-  async tick(resolve: (id: string) => Promise<OrdersProvider>, limit = 4) {
+  async tick(resolve: (id: string) => Promise<OrdersProvider>, limit = 4, qrResource?: ExternalResource) {
     assertLocalPaymentScope(this.scope, this.pool);
     if (!Number.isInteger(limit) || limit < 1 || limit > 4) throw new HttpError('INVALID_INPUT');
     // Include overdue jobs once so the durable budget transitions to suspended, never silently releases.
     const rows = (await this.pool.query(`SELECT s.order_id FROM sgci.external_poll_schedule s
       LEFT JOIN sgci.external_reconciliation r USING(order_id)
-      WHERE (r.order_id IS NULL AND s.state='READY' AND s.next_at<=$1) OR
-        (r.state='READY' AND r.next_at<=$1 AND COALESCE(s.reason,'') NOT IN ('INVALID','RETRY_AFTER','NO_ID'))
-      ORDER BY COALESCE(r.next_at,s.next_at),s.order_id LIMIT $2`, [new Date(this.now()),limit])).rows;
+      JOIN sgci.external_orders o ON o.id=s.order_id
+      WHERE ${qrResource ? `o.channel=$6 AND o.environment='test' AND o.account_id=$3 AND o.application_id=$4 AND o.resource_id=$5 AND` : ''}
+        ((r.order_id IS NULL AND s.state='READY' AND s.next_at<=$1) OR
+         (r.state='READY' AND r.next_at<=$1 AND COALESCE(s.reason,'') NOT IN ('INVALID','RETRY_AFTER','NO_ID')))
+      ORDER BY COALESCE(r.next_at,s.next_at),s.order_id LIMIT $2`, [new Date(this.now()),limit,...(qrResource ? [qrResource.accountId,qrResource.applicationId,qrResource.resourceId,qrResource.channel] : [])])).rows;
     const results = [];
     for (const row of rows) {
       const provider = await resolve(row.order_id as string);

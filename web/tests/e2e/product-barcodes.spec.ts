@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 
 const origin = 'http://127.0.0.1:5179';
 const activeId = '00000000-0000-0000-0000-000000000001';
@@ -9,9 +9,7 @@ const saveButton = (page: Page) => page.getByRole('button', { name: 'Guardar pro
 async function login(page: Page, password: string, username = 'e2e.admin') {
   await page.goto(`${origin}/#/productos`);
   await expect(page.getByRole('button', { name: 'Ingresar', exact: true })).toBeEnabled();
-  await page.getByLabel('Usuario', { exact: true }).fill(username);
-  await page.getByLabel('Contraseña', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await submitLogin(page, username, password);
   await expect(page.getByRole('heading', { name: 'Productos', exact: true })).toBeVisible();
 }
 async function createForm(page: Page, code = 'NUE-59') {

@@ -1,3 +1,4 @@
+import { validObservations } from '../../../backend/src/shared/expense-observations.ts';
 import { requestJson } from './http.ts';
 import { readSessionBase } from './session.ts';
 import { uuidPattern, validPeriod } from './stock.ts';
@@ -7,11 +8,12 @@ import type { TableCriteria, TableMetadata } from '../table-criteria.ts';
 
 interface Identity { id: string; username: string; displayName: string }
 export interface Expense {
+  observations?: string | null;
   id: string; spentOn: string; concept: string; amount: string; currency: 'ARS';
   state: 'VIGENTE' | 'BAJA'; registeredAt: string; responsible: Identity;
   void: { registeredAt: string; responsible: Identity } | null;
 }
-export interface ExpenseInput { id: string; spentOn: string; concept: string; amount: string }
+export interface ExpenseInput { observations?: string | null; id: string; spentOn: string; concept: string; amount: string }
 export interface ExpenseFilter { from: string; through: string; state: '' | 'VIGENTE' | 'BAJA' }
 export interface ExpensePage { expenses: Expense[]; next: string | null }
 export interface ExpenseTablePage extends ExpensePage, TableMetadata {}
@@ -25,16 +27,19 @@ function identity(value: unknown): Identity | null {
     ? { id: row.id, username: row.username, displayName: row.displayName } : null;
 }
 export function expenseInput(fields: ExpenseInput): ExpenseInput | null {
+  const notes = fields.observations ?? '';
+  if (!validObservations(notes)) return null;
   const amount = fields.amount.trim().replace(',', '.');
   const concept = fields.concept.trim();
   if (!uuidPattern.test(fields.id) || !validPeriod(fields.spentOn, fields.spentOn) || !concept || [...concept].length > 500 ||
       [...fields.concept].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) || amount.length > 100 ||
       !/^(0|[1-9]\d*)(\.\d{1,2})?$/.test(amount) || /^0(?:\.0{1,2})?$/.test(amount)) return null;
-  return { id: fields.id, spentOn: fields.spentOn, concept, amount };
+  return { id: fields.id, spentOn: fields.spentOn, concept, amount, ...(notes.trim() && { observations: notes.trim() }) };
 }
 export function parseExpense(value: unknown): Expense | null {
   if (!value || typeof value !== 'object') return null;
   const row = value as Partial<Expense>;
+  if (row.observations != null && (!validObservations(row.observations) || !row.observations.trim())) return null;
   if (typeof row.id !== 'string' || !uuidPattern.test(row.id) || typeof row.spentOn !== 'string' || !validPeriod(row.spentOn, row.spentOn) ||
       !text(row.concept) || typeof row.amount !== 'string' || !/^(0|[1-9]\d*)\.\d{2}$/.test(row.amount) || row.amount === '0.00' ||
       row.currency !== 'ARS' || !instant(row.registeredAt)) return null;
@@ -48,7 +53,7 @@ export function parseExpense(value: unknown): Expense | null {
     if (!actor) return null;
     voided = { registeredAt: row.void.registeredAt, responsible: actor };
   } else return null;
-  return { id: row.id, spentOn: row.spentOn, concept: row.concept, amount: row.amount, currency: 'ARS',
+  return { ...(row.observations !== undefined && { observations: row.observations }), id: row.id, spentOn: row.spentOn, concept: row.concept, amount: row.amount, currency: 'ARS',
     state: row.state, registeredAt: row.registeredAt, responsible, void: voided };
 }
 export function parseExpensePage(value: unknown): ExpensePage | null {
@@ -79,14 +84,6 @@ export async function expenseTable(criteria: TableCriteria, signal: AbortSignal)
   const result = await requestJson(url(`?${query}`), { credentials: 'same-origin' }, { signal });
   if (result.kind !== 'data') return result;
   const page = parseExpenseTablePage(result.value, criteria);
-  return page ? { kind: 'data', value: page } : { kind: 'invalid-response' };
-}
-export async function listExpenses(filter: ExpenseFilter, after: string | null, signal: AbortSignal): Promise<ProductResult<ExpensePage>> {
-  const query = new URLSearchParams({ from: filter.from, through: filter.through,
-    ...(filter.state ? { state: filter.state } : {}), ...(after ? { after } : {}) });
-  const result = await requestJson(url(`?${query}`), { credentials: 'same-origin' }, { signal });
-  if (result.kind !== 'data') return result;
-  const page = parseExpensePage(result.value);
   return page ? { kind: 'data', value: page } : { kind: 'invalid-response' };
 }
 export async function requestExpense(id: string, signal: AbortSignal, body?: ExpenseInput | { confirmed: true }): Promise<ProductResult<Expense>> {

@@ -16,11 +16,13 @@ export function validateDateRange(from: unknown, through: unknown): void {
   if (from > through) throw new Error('El inicio del período es posterior al fin.');
 }
 
+export const businessCalendar = new Intl.DateTimeFormat('en-CA', {
+  timeZone: BUSINESS_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
 export function businessDate(instant: Date): string {
   if (!Number.isFinite(instant.getTime())) throw new Error('Instante inválido.');
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: BUSINESS_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(instant);
+  const parts = businessCalendar.formatToParts(instant);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(value => value.type === type)!.value;
   const value = `${part('year').padStart(4, '0')}-${part('month')}-${part('day')}`;
   validateDate(value);

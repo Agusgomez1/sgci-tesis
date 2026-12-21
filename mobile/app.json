@@ -3,10 +3,15 @@
     "name": "SGCI",
     "slug": "sgci-mobile",
     "version": "0.1.0",
+    "icon": "./assets/sgci.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "platforms": ["android"],
-    "android": { "package": "ar.edu.davinci.sgci", "allowBackup": false },
-    "plugins": ["expo-secure-store"]
+    "android": {
+      "package": "ar.edu.davinci.sgci",
+      "allowBackup": false,
+      "adaptiveIcon": { "foregroundImage": "./assets/adaptive.png", "backgroundColor": "#075DCC" }
+    },
+    "plugins": ["expo-secure-store", "./sgci-start.cjs"]
   }
 }

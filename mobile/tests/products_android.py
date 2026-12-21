@@ -4,28 +4,11 @@ sys.dont_write_bytecode = True
 import json
 import re
 import subprocess
-import threading
-import urllib.error
-import urllib.request
 import android as a
+from android import request
 
 PRODUCT = '00000000-0000-4000-8000-000000000001'
 INACTIVE = '00000000-0000-4000-8000-000000000003'
-
-
-def request(path, token=None, data=None, cookie=None):
-    headers = {'Content-Type': 'application/json', 'Origin': 'http://127.0.0.1:5173'}
-    if token:
-        headers['Authorization'] = 'Bearer ' + token
-    if cookie:
-        headers['Cookie'] = cookie
-    req = urllib.request.Request('http://127.0.0.1:3188/api/' + path,
-                                 data=None if data is None else json.dumps(data).encode(), headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=20) as response:
-            return response.status, json.loads(response.read() or b'{}'), response.headers.get('Set-Cookie', '').split(';')[0]
-    except urllib.error.HTTPError as error:
-        return error.code, {}, ''
 
 
 def seek(label, up=False, button=False):
@@ -49,27 +32,7 @@ def read(label):
     seek(label)
 
 
-class FaultProxy(a.Proxy):
-    # Avoid premature EOF for full catalog pages in the Android emulator.
-    protocol_version = 'HTTP/1.1'
-
-    def handle_request(self):
-        if self.path.startswith('/api/products') and a.mode in ('invalid', 'forbidden', 'unavailable'):
-            status = {'invalid': 200, 'forbidden': 403, 'unavailable': 503}[a.mode]
-            data = b'{invalid' if a.mode == 'invalid' else b'{}'
-            a.transport.append({'path': self.path, 'injected_status': status})
-            self.send_response(status)
-            self.send_header('Content-Type', 'application/json')
-            self.send_header('Content-Length', str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-        else:
-            super().handle_request()
-    do_GET = handle_request
-
-
-server = a.ThreadingHTTPServer(('127.0.0.1', 3189), FaultProxy)
-threading.Thread(target=server.serve_forever, daemon=True).start()
+server = a.start_fault_proxy(('/api/products',))
 try:
     password = a.fixture('prepare')['password']
     a.fixture('products')
@@ -113,14 +76,26 @@ try:
         tap('Actualizar consulta')
         read('Stock disponible: 7')
     a.record('Contrato inválido, 403 y 503 controlados no muestran datos anteriores como actuales')
-    tap('Catálogo', up=True)
+    tap('Volver al listado', up=True)
     read('Página siguiente')
-    tap('Página siguiente')
+    seek('list-query', up=True)
+    a.fill('list-query', 'P102')
+    a.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    read('Mostrando 1–1 de 1 resultado')
+    tap('Ver detalle de P102')
+    read('Stock disponible:')
+    tap('Volver al listado', up=True)
+    read('Mostrando 1–1 de 1 resultado')
+    tap('Borrar búsqueda', up=True)
+    read('Página siguiente')
+    for offset in (26, 51, 76, 101):
+        tap('Página siguiente', up=True)
+        read(f'Mostrando {offset}–')
     read('Producto 102')
     assert a.find('Página siguiente', exact=True) is None
     tap('Primera página', up=True)
     read('Producto 001')
-    a.record('Paginación real de 101 activos: segunda página y regreso a la primera')
+    a.record('Paginación real de 101 activos: cinco páginas y regreso a la primera')
     status, data, _ = request('auth/mobile/login', data={'username': 'mobile.cajero', 'password': password})
     assert status == 200
     cashier = data['sessionToken']
@@ -138,7 +113,7 @@ try:
     assert request('products/' + PRODUCT + '/activation', data={'active': True}, cookie=cookie)[0] == 200
     a.record('Inactivos no consultables por Cajero, incluso si Web los desactiva entre listado y detalle')
     a.fixture('expire')
-    tap('Catálogo', up=True)
+    tap('Volver al listado', up=True)
     a.wait('La sesión venció o fue revocada')
     assert a.find('Stock disponible:') is None
     a.record('401 real durante consulta retira datos comerciales y vuelve al ingreso')
@@ -146,7 +121,9 @@ try:
     a.wait('Sesión verificada')
     tap('Consultar productos')
     read('Producto 001')
-    tap('Página siguiente', up=True)
+    for offset in (26, 51, 76, 101):
+        tap('Página siguiente', up=True)
+        read(f'Mostrando {offset}–')
     read('Producto 101')
     seek('Producto 102')
     tap('Primera página', up=True)
@@ -156,6 +133,7 @@ try:
     seek('Stock disponible: 10')
     a.screenshot('products-admin-inactive')
     a.record('Administrador consulta 102 productos y detalle inactivo; lista paginada sin duplicados')
+    tap('Volver al listado', up=True)
     tap('Bajo stock', up=True)
     read('Producto 002')
     assert a.find('Producto 001') is None
@@ -171,7 +149,7 @@ try:
     assert status == 201
     review = data['review']['id']
     assert request('stock/adjustments/' + review + '/confirm', data={'confirmed': True}, cookie=cookie)[0] == 200
-    tap('Bajo stock', up=True)
+    tap('Volver al listado', up=True)
     read('Producto 001')
     tap('Ver detalle de P001')
     read('Stock disponible: 0')
@@ -197,6 +175,7 @@ try:
     assert a.fixture('balances') == before
     a.record('Ambos roles MOBILE: escrituras de catálogo/stock rechazadas 403 sin cambios; sin sesión 401')
     a.fixture('empty')
+    tap('Volver al listado', up=True)
     tap('Catálogo', up=True)
     a.wait('No hay productos disponibles')
     tap('Bajo stock')

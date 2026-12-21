@@ -1,6 +1,6 @@
 import { addProduct } from './sale-helpers.ts';
 import type { Page } from '@playwright/test';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 import { todayInBuenosAires } from '../../src/api/stock.ts';
 
 const id = '00000000-0000-0000-0000-000000000001';
@@ -10,8 +10,7 @@ const field = (page: Page) => page.getByLabel('Código de barras', { exact: true
 const saveButton = (page: Page) => page.getByRole('button', { name: 'Guardar y revisar' });
 async function login(page: Page, password: string, username = 'e2e.admin') {
   await page.goto('/#/ventas');
-  await page.getByLabel('Usuario', { exact: true }).fill(username); await page.getByLabel('Contraseña', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await submitLogin(page, username, password);
   await expect(page.getByRole('button', { name: 'Nueva venta', exact: true })).toBeVisible();
 }
 async function product(page: Page, productId = id) {
@@ -122,7 +121,8 @@ test('rechazos de formato, inactivo, inexistente, ambigüedad, respuesta inváli
   for (const barcode of [' ABC', 'á', 'A'.repeat(65)]) await scan(page, barcode, false);
   expect(queries).toBe(0);
   for (const barcode of ['INACTIVO', 'INEXISTENTE']) await scan(page, barcode, false);
-  await expect(page.getByText(/Código sin producto disponible/)).toHaveCount(2);
+  await expect(page.getByText(/Código sin producto disponible/)).toHaveCount(1);
+  await expect(page.getByText(/Producto inactivo. Revisá el catálogo/)).toBeVisible();
   await page.route('**/api/products/by-barcode?*', route => route.fulfill({ status: 409, json: { error: { code: 'PRODUCT_BARCODE_AMBIGUOUS' } } }));
   await scan(page, '000Abc', false); await expect(page.getByText(/Código ambiguo/)).toBeVisible(); await page.unroute('**/api/products/by-barcode?*');
   await page.route('**/api/products/by-barcode?*', route => route.fulfill({ status: 200, json: { product: {} } }));
@@ -266,7 +266,7 @@ test('T67 lectura demorada no roba foco y cancelación remota conserva cantidad 
   await scan(page, '000Abc', false); await expect.poll(() => arrived).toBe(true);
   const quantity = page.getByLabel('Cantidad de ACT-01'); await expect(quantity).toBeDisabled();
   await page.getByRole('button', { name: 'Buscar producto', exact: true }).click();
-  const search = page.getByLabel('Nombre o código interno'); await search.fill('Producto');
+  const search = page.getByLabel('Nombre o código interno, código de barras o descripción'); await search.fill('Producto');
   release(); await page.unrouteAll({ behavior: 'wait' }); await expect(quantity).toHaveValue('2'); await expect(search).toBeFocused();
   await search.press('Escape'); await expect(field(page)).toBeFocused();
   await quantity.fill('2.5'); await quantity.press('Enter');
@@ -288,7 +288,33 @@ test('T67 resolver cantidades al salir no deja un retorno de foco diferido', asy
   await first.fill('3'); await first.press('Enter'); await expect(first).toBeFocused();
   await expect(field(page)).toBeDisabled();
   await second.fill('5');
-  const reference = page.locator('summary', { hasText: 'Referencia de la venta' }); await reference.click();
+  const reference = page.getByRole('link', { name: 'Inicio', exact: true }); await reference.focus();
   await expect(reference).toBeFocused(); await expect(field(page)).toBeEnabled();
   await expect(first).toHaveValue('3'); await expect(second).toHaveValue('5'); await expect(saveButton(page)).toBeEnabled();
+});
+
+test('A4 búsqueda parcial de barras, A A B exactas y error persistente tras otra lectura', async ({ page, credentials }) => {
+  await prepared(page, credentials.password);
+  await update(page, inactiveId, { barcode: '001B' });
+  await activate(page, inactiveId, true);
+  await newSale(page);
+  await page.getByRole('button', { name: 'Buscar producto' }).click();
+  const search = page.locator('#sale-search');
+  await search.fill('00ab');
+  await expect(page.getByRole('button', { name: /^Seleccionar ACT-01/ })).toBeVisible();
+  await search.press('Escape');
+  await scan(page, '000Abc', false);
+  await scan(page, '000Abc', false);
+  await scan(page, '001B');
+  await expect(page.getByLabel('Cantidad de ACT-01')).toHaveValue('2');
+  await expect(page.getByLabel('Cantidad de INA-01')).toHaveValue('1');
+  await scan(page, '1B', false);
+  await scan(page, '001B');
+  await expect(page.getByRole('alert')).toContainText('Código sin producto disponible');
+  await expect(page.getByLabel('Cantidad de INA-01')).toHaveValue('2');
+  await expect(saveButton(page)).toBeDisabled();
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toHaveValue('');
+  expect((await product(page)).stock).toBe(7);
+  expect(await movements(page)).toHaveLength(0);
 });

@@ -22,7 +22,7 @@ export class ExternalPaymentService {
   private scope: LocalPaymentScope | undefined;
   constructor(pool: Pool, scope?: LocalPaymentScope) { this.pool = pool; this.sales = new SaleService(pool); this.scope = scope; }
 
-  async prepare(principal: Principal, value: unknown, body: unknown, resource: ExternalResource) {
+  async prepare(principal: Principal, value: unknown, body: unknown, resource: ExternalResource, qrCampaignId?: string) {
     assertLocalPaymentScope(this.scope, this.pool);
     const id = productId(value);
     const input = saleFields(body, ['revisionId', 'accepted', 'instrument']);
@@ -32,8 +32,8 @@ export class ExternalPaymentService {
     authorize(principal, 'sales.collect', sale.responsible.id);
     const revision = productId(input.revisionId);
     const result = await saleDomain(() => this.pool.query<{ id: string }>(
-      'SELECT sgci.start_external_payment($1,$2,$3,$4,$5,$6,$7,$8,$9) id',
-      [principal.userId, id, revision, resource.channel, resource.accountId, resource.applicationId,
+      qrCampaignId !== undefined ? 'SELECT sgci.start_qr_campaign_payment($1,$2,$3,$4) id' : 'SELECT sgci.start_external_payment($1,$2,$3,$4,$5,$6,$7,$8,$9) id',
+      qrCampaignId !== undefined ? [principal.userId,id,revision,qrCampaignId] : [principal.userId, id, revision, resource.channel, resource.accountId, resource.applicationId,
         resource.environment, resource.resourceId, input.instrument]), principal.role === 'ADMINISTRADOR');
     return result.rows[0]!.id;
   }

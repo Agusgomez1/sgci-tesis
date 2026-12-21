@@ -13,6 +13,7 @@ import shlex
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -67,6 +68,47 @@ class Proxy(BaseHTTPRequestHandler):
     do_POST = handle_request
 
 
+class FaultProxy(Proxy):
+    # Avoid premature EOF for full catalog pages in the Android emulator.
+    protocol_version = 'HTTP/1.1'
+
+    def handle_request(self):
+        if self.path.startswith(self.server.fault_paths) and mode in ('invalid', 'forbidden', 'unavailable'):
+            status = {'invalid': 200, 'forbidden': 403, 'unavailable': 503}[mode]
+            data = b'{invalid' if mode == 'invalid' else b'{}'
+            transport.append({'path': self.path, 'injected_status': status})
+            self.send_response(status)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        else:
+            super().handle_request()
+    do_GET = handle_request
+
+
+def start_fault_proxy(paths):
+    server = ThreadingHTTPServer(('127.0.0.1', 3189), FaultProxy)
+    server.fault_paths = paths
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def request(path, token=None, data=None, cookie=None):
+    headers = {'Content-Type': 'application/json', 'Origin': 'http://127.0.0.1:5173'}
+    if token:
+        headers['Authorization'] = 'Bearer ' + token
+    if cookie:
+        headers['Cookie'] = cookie
+    req = urllib.request.Request('http://127.0.0.1:3188/api/' + path,
+                                 data=None if data is None else json.dumps(data).encode(), headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as response:
+            return response.status, json.loads(response.read() or b'{}'), response.headers.get('Set-Cookie', '').split(';')[0]
+    except urllib.error.HTTPError as error:
+        return error.code, {}, ''
+
+
 def adb(*args, binary=False):
     try:
         result = subprocess.run([ADB, '-s', SERIAL, *args], capture_output=True, timeout=40)
@@ -77,8 +119,8 @@ def adb(*args, binary=False):
     return result.stdout if binary else result.stdout.decode('utf-8', errors='replace')
 
 
-def fixture(action):
-    result = subprocess.run(['node', '--env-file=.env.test', 'tests/database.mjs', action],
+def fixture(action, script='database.mjs'):
+    result = subprocess.run(['node', '--env-file=.env.test', 'tests/' + script, action],
                             cwd=ROOT, capture_output=True, timeout=40)
     if result.returncode:
         raise AssertionError('Falló la preparación de la base desechable.')

@@ -1,3 +1,4 @@
+import { useDraft } from './useDraft.ts';
 import { useEffect, useRef, useState } from 'react';
 import { listCashiers, saveCashier } from './api/cashiers.ts';
 import type { Cashier, CashierPage, Result } from './api/cashiers.ts';
@@ -8,7 +9,14 @@ export function Cashiers({ store }: { store: SessionStore }) {
   const [page, setPage] = useState<CashierPage | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editor, showEditor] = useState<Editor | null>(() => store.drafts.get('cashier:editor') as Editor | undefined ?? null);
+  function setEditor(next: Editor | null) {
+    store.drafts.delete('cashier:username');
+    store.drafts.delete('cashier:name');
+    if (next && next.mode !== 'password') store.drafts.set('cashier:editor', next);
+    else store.drafts.delete('cashier:editor');
+    showEditor(next);
+  }
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -31,6 +39,7 @@ export function Cashiers({ store }: { store: SessionStore }) {
 
   async function save(path: string, body: unknown, success: string): Promise<boolean> {
     if (lock.current) return false;
+    store.drafts.delete('cashier:editor');
     lock.current = true; setBusy(true); setMessage('Guardando…');
     const controller = new AbortController();
     mutation.current = controller;
@@ -45,6 +54,7 @@ export function Cashiers({ store }: { store: SessionStore }) {
     if (result.kind === 'http-error' && [401, 403].includes(result.status)) {
       store.suspend('Volvé a verificar tu acceso para administrar Cajeros.');
     } else if (result.kind === 'http-error' && [400, 404, 409].includes(result.status)) {
+      if (editor && editor.mode !== 'password') store.drafts.set('cashier:editor', editor);
       setMessage(result.status === 409 ? 'Ese usuario ya existe. Elegí otro nombre de usuario.' :
         result.status === 404 ? 'El Cajero no está disponible. Volvé a cargar la lista.' : 'Revisá los datos: usuario válido, nombre y contraseña de 12 a 128 caracteres cuando corresponda.');
     } else {
@@ -64,7 +74,7 @@ export function Cashiers({ store }: { store: SessionStore }) {
       <button className="secondary" disabled={busy || loading} onClick={() => { setEditor(null); setMessage(''); setReload(value => value + 1); }}>Volver a cargar la lista</button>
     </div>
     {message && <p className="session-message" role="status">{message}</p>}
-    {editor && <CashierEditor key={editor.mode === 'create' ? 'create' : `${editor.cashier.id}-${editor.mode}`}
+    {editor && <CashierEditor store={store} key={editor.mode === 'create' ? 'create' : `${editor.cashier.id}-${editor.mode}`}
       editor={editor} busy={busy} save={save} cancel={() => setEditor(null)} />}
     {loading ? <p role="status">Cargando Cajeros…</p> : page && <section className="cashier-list" aria-label="Cuentas de Cajeros" aria-busy={busy}>
       {page.cashiers.length === 0 ? <p>No hay Cajeros en esta página.</p> : <div className="table-scroll"><table>
@@ -83,11 +93,12 @@ export function Cashiers({ store }: { store: SessionStore }) {
   </>;
 }
 
-function CashierEditor({ editor, busy, save, cancel }: {
+function CashierEditor({ store, editor, busy, save, cancel }: {
+  store: SessionStore;
   editor: Editor; busy: boolean; save: (path: string, body: unknown, success: string) => Promise<boolean>; cancel: () => void;
 }) {
-  const [username, setUsername] = useState(editor.mode === 'create' ? '' : editor.cashier.username);
-  const [displayName, setDisplayName] = useState(editor.mode === 'create' ? '' : editor.cashier.displayName);
+  const [username, setUsername] = useDraft(store, 'cashier:username', editor.mode === 'create' ? '' : editor.cashier.username);
+  const [displayName, setDisplayName] = useDraft(store, 'cashier:name', editor.mode === 'create' ? '' : editor.cashier.displayName);
   const [password, setPassword] = useState('');
   const firstInput = useRef<HTMLInputElement>(null);
   useEffect(() => { firstInput.current?.focus(); }, []);

@@ -45,7 +45,7 @@ export function buildOrderBody(o: Readonly<ExternalOperation>): string {
         payment_method: { default_type: o.instrument === 'DEBITO' ? 'debit_card' : 'credit_card' } } });
 }
 
-export interface CheckedOrder { createdAt: number; paymentId: string; atTerminal: boolean; observation: ProviderObservation }
+export interface CheckedOrder { createdAt: number; paymentId: string; atTerminal: boolean; reviewDetail?: 'CHECK_ON_TERMINAL' | 'IN_REVIEW'; observation: ProviderObservation; qrData?: string }
 /** Orders API only. Absence of live_mode in this response is not the Webhook rule.
  * The caller must separately authenticate the transport and the configured test identity. */
 function inspectIdentity(o: Readonly<ExternalOperation>, input: unknown, knownPaymentId?: string) {
@@ -113,11 +113,20 @@ export function inspectOrder(o: Readonly<ExternalOperation>, input: unknown, kno
   const unpaid = zeroOrAbsent(b.total_paid_amount) && zeroOrAbsent(p.paid_amount);
   const atTerminal = o.channel === 'POINT' && b.status === 'at_terminal' && b.status_detail === 'at_terminal' &&
     p.status === 'at_terminal' && (p.status_detail === 'at_terminal' || !Object.hasOwn(p, 'status_detail')) && unpaid;
+  const bound = o.externalId === b.id && knownPaymentId === p.id;
+  let reviewDetail: CheckedOrder['reviewDetail'];
+  if (o.channel === 'POINT' && bound && unpaid && b.status === b.status_detail && b.status === p.status) {
+    if (b.status === 'action_required' && p.status_detail === 'check_on_terminal') reviewDetail = 'CHECK_ON_TERMINAL';
+    if (b.status === 'failed' && p.status_detail === 'in_review') reviewDetail = 'IN_REVIEW';
+  }
   let outcome: ProviderObservation['outcome'];
   if (b.status === 'created' && b.status_detail === 'created' && p.status === 'created' && unpaid &&
       (p.status_detail === 'created' || o.channel === 'POINT' && !Object.hasOwn(p, 'status_detail') ||
         o.channel === 'QR' && p.status_detail === 'ready_to_process')) outcome = 'PENDING';
   else if (atTerminal) outcome = 'PENDING';
+  else if (reviewDetail) outcome = 'REVIEW';
+  else if (o.channel === 'POINT' && bound && unpaid && b.status === 'at_terminal' && b.status_detail === 'at_terminal' &&
+      p.status === 'at_terminal' && p.status_detail === 'cancellation_requested') outcome = 'CANCEL_REQUESTED';
   else if (b.status === 'expired' && b.status_detail === 'expired' && p.status === 'expired' && p.status_detail === 'expired' && unpaid) outcome = 'EXPIRED';
   else if ((o.channel === 'QR' || o.instrument === 'DEBITO') && b.status === 'canceled' && b.status_detail === 'canceled' && p.status === 'canceled' &&
       (p.status_detail === 'canceled_by_api' || o.channel === 'QR' && p.status_detail === 'canceled') && unpaid) outcome = 'CANCELLED';
@@ -126,8 +135,11 @@ export function inspectOrder(o: Readonly<ExternalOperation>, input: unknown, kno
       (b.total_paid_amount === undefined || amount(b.total_paid_amount) === amount(o.amount)) &&
       settledMethod(o,method)) outcome = 'APPROVED';
   else fail();
-  return { createdAt: Date.parse(b.created_date as string), paymentId: p.id as string, atTerminal, observation: { authentication: 'AUTHENTICATED_QUERY', provider: o.provider,
+  const resourceAvailable = o.channel === 'QR'
+    ? outcome === 'CANCELLED' || outcome === 'APPROVED' || (bound && outcome === 'EXPIRED')
+    : bound && o.instrument === 'CREDITO' && (outcome === 'EXPIRED' || outcome === 'APPROVED');
+  return { createdAt: Date.parse(b.created_date as string), paymentId: p.id as string, atTerminal, ...(reviewDetail && { reviewDetail }), observation: { authentication: 'AUTHENTICATED_QUERY', provider: o.provider,
     channel: o.channel, accountId: o.accountId, applicationId: o.applicationId, environment: o.environment,
     resourceId: o.resourceId, externalId: b.id as string, reference: o.reference, amount: o.amount, currency: 'ARS',
-    instrument: o.instrument, outcome, resourceAvailable: o.channel === 'QR' && outcome === 'CANCELLED' } };
+    instrument: o.instrument, outcome, resourceAvailable } };
 }

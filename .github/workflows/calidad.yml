@@ -1,0 +1,129 @@
+name: Calidad SGCI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  aplicaciones:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [backend, web, mobile]
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 24.16.0
+          package-manager-cache: false
+      - run: npm ci
+      - if: matrix.app == 'web'
+        name: Dependencias del backend importado por las pruebas Web
+        run: npm ci --prefix ../backend
+      - run: npm test
+      - if: matrix.app == 'mobile'
+        name: Verificar copia Android académica sin el árbol del backend
+        run: node --test ../tools/deploy/android-project.test.mjs
+      - run: npm run lint
+      # El build de Web ya ejecuta tsc --noEmit.
+      - if: matrix.app != 'web'
+        run: npm run typecheck
+      - if: matrix.app != 'backend'
+        run: npm run build
+        env:
+          EXPO_OFFLINE: '1'
+          EXPO_NO_TELEMETRY: '1'
+
+  integracion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NODE_ENV: test
+      PGSSLMODE: disable
+      PGHOST: 127.0.0.1
+      PGPORT: '55432'
+      PGDATABASE: sgci_ci_test
+      PGUSER: sgci_ci_owner
+      SGCI_TEST_APP_USER: sgci_ci_app
+      SGCI_TEST_ALLOW_RESET: 'yes'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 24.16.0
+          package-manager-cache: false
+      - run: npm ci --prefix backend && npm ci --prefix web
+      - name: Web de la instalación sintética
+        working-directory: web
+        run: npm exec -- vite build --outDir dist/demo-unificada
+        env:
+          VITE_API_BASE_URL: /api
+          VITE_DEMO_UNIFICADA: '1'
+      - name: Web de la instalación fiscal asistida
+        working-directory: web
+        run: npm exec -- vite build --outDir dist/fiscal-asistida
+        env:
+          VITE_API_BASE_URL: /api
+          VITE_FISCAL_ASISTIDA: '1'
+      - name: PostgreSQL 18.4 exclusivo del runner
+        run: |
+          bootstrap=$(openssl rand -hex 24)
+          echo "::add-mask::$bootstrap"
+          owner=$(openssl rand -hex 24)
+          runtime=$(openssl rand -hex 24)
+          echo "::add-mask::$owner"
+          echo "::add-mask::$runtime"
+          docker run --detach --rm --name sgci-pg --network host \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/work,readonly" \
+            --mount "type=bind,source=$(command -v node),target=/usr/local/bin/node,readonly" \
+            -e POSTGRES_INITDB_ARGS='--auth-host=scram-sha-256' -e POSTGRES_PASSWORD="$bootstrap" postgres:18.4-bookworm@sha256:882236b897e39051d2368c5ccc6cda944904723506b2dfc97f2a8f5bc9afa382 \
+            -p "$PGPORT" -c listen_addresses=127.0.0.1
+          export PGPASSWORD="$bootstrap"
+          for i in {1..30}; do pg_isready -U postgres && break; sleep 1; done
+          psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres <<SQL
+          CREATE ROLE sgci_ci_owner LOGIN PASSWORD '$owner';
+          CREATE ROLE sgci_ci_app LOGIN PASSWORD '$runtime';
+          CREATE DATABASE sgci_ci_test OWNER sgci_ci_owner;
+          CREATE DATABASE sgci_ci_web_test OWNER sgci_ci_owner;
+          SQL
+          # Use the same PG18 binaries as the server. The disposable container owns all drill data.
+          export SGCI_TEST_APP_PASSWORD="$runtime"
+          docker exec --workdir /work -e PGHOST -e PGPORT -e PGSSLMODE -e NODE_ENV -e PGPASSWORD \
+            -e PGUSER=postgres -e SGCI_TEST_APP_USER -e SGCI_TEST_APP_PASSWORD -e SGCI_TEST_ALLOW_RESET \
+            -e SGCI_PG_BIN=/usr/lib/postgresql/18/bin sgci-pg node backend/operations/recovery-drill.mjs /tmp
+          docker exec --user postgres --workdir /work -e SGCI_PG_BIN=/usr/lib/postgresql/18/bin \
+            sgci-pg node tools/fiscal-local.mjs probar
+          docker exec --user postgres --workdir /work -e SGCI_PG_BIN=/usr/lib/postgresql/18/bin \
+            sgci-pg node tools/fiscal-local.mjs probar --demo-unificada
+          docker exec --user postgres --workdir /work -e SGCI_PG_BIN=/usr/lib/postgresql/18/bin \
+            sgci-pg node tools/fiscal-local.mjs probar --fiscal-asistida
+          docker exec --user postgres --workdir /work -e SGCI_PG_BIN=/usr/lib/postgresql/18/bin \
+            sgci-pg node tools/fiscal-local.mjs probar --academica
+          echo "PGPASSWORD=$owner" >> "$GITHUB_ENV"
+          echo "SGCI_TEST_APP_PASSWORD=$runtime" >> "$GITHUB_ENV"
+      - run: npm --prefix backend run test:integration
+      - name: Navegador fijado por el lockfile de Playwright
+        working-directory: web
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Gastos, permisos, efectivo y QR sintético por la interfaz
+        working-directory: web
+        env:
+          PGDATABASE: sgci_ci_web_test
+          SGCI_CI_CHROMIUM: '1'
+        run: |
+          export SGCI_E2E_DB_USER="$PGUSER" SGCI_E2E_DB_PASSWORD="$PGPASSWORD"
+          export PGUSER="$SGCI_TEST_APP_USER" PGPASSWORD="$SGCI_TEST_APP_PASSWORD"
+          npx --no-install playwright test --project=ci-chromium --retries=0 --grep '@ci'

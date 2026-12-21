@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 import { todayInBuenosAires } from '../../src/api/stock.ts';
 
 const productId = '00000000-0000-0000-0000-000000000001';
@@ -9,9 +9,7 @@ const productRoute = `/#/stock/${productId}`;
 async function login(page: Page, password: string, route = productRoute, username = 'e2e.admin') {
   await page.goto(route);
   await expect(page.getByRole('button', { name: 'Ingresar', exact: true })).toBeEnabled();
-  await page.getByLabel('Usuario', { exact: true }).fill(username);
-  await page.getByLabel('Contraseña', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await submitLogin(page, username, password);
   await expect(page.getByRole('button', { name: 'Cerrar sesión', exact: true })).toBeVisible();
 }
 async function review(page: Page, count: string, reason = 'Conteo físico de prueba') {
@@ -36,6 +34,12 @@ test('validación, revisión, desistimiento y confirmación explícita conservan
   authData('products'); await login(page, credentials.password);
   await page.getByRole('button', { name: 'Revisar ajuste', exact: true }).click();
   await expect(page.getByText(/Ingresá un conteo entero/)).toBeVisible();
+  await page.getByRole('button', { name: 'Sumar una unidad' }).click();
+  await expect(page.getByText('Diferencia: +1 unidad')).toBeVisible();
+  await page.getByRole('button', { name: 'Restar una unidad' }).click();
+  await expect(page.getByLabel('Conteo físico (unidades)')).toHaveValue('7');
+  await page.getByLabel('Conteo físico (unidades)').fill('0');
+  await expect(page.getByRole('button', { name: 'Restar una unidad' })).toBeDisabled();
   await review(page, '10');
   await expect(page.getByText('Aumenta el saldo a 10 unidades.', { exact: true })).toBeVisible();
   await expect(page.getByText('+3 unidades', { exact: true })).toBeVisible();

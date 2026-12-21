@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 import { todayInBuenosAires } from '../../src/api/stock.ts';
 
 const headers = { Origin: 'http://127.0.0.1:5179' };
 const productId = '00000000-0000-0000-0000-000000000001';
 const results = (page: Page) => page.getByRole('region', { name: 'Resultados del período' });
 async function login(page: Page, password: string, username = 'e2e.admin') {
-  await page.goto('/#/resumen'); await page.getByLabel('Usuario', { exact: true }).fill(username);
-  await page.getByLabel('Contraseña', { exact: true }).fill(password); await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await page.goto('/#/resumen');
+  await submitLogin(page, username, password);
   await expect(page.getByRole('heading', { name: username === 'e2e.admin' ? 'Resumen comercial' : 'Acceso no autorizado', exact: true })).toBeVisible();
   if (username === 'e2e.admin') await expect(results(page)).toBeVisible();
 }

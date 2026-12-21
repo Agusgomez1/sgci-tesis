@@ -1,12 +1,10 @@
 import { addProduct } from './sale-helpers.ts';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 
 async function enter(page: Page, password: string) {
   authData('products'); await page.goto('/#/ventas');
-  await page.getByLabel('Usuario', { exact: true }).fill('e2e.admin');
-  await page.getByLabel('Contraseña', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await submitLogin(page, 'e2e.admin', password);
   await page.getByRole('button', { name: 'Nueva venta', exact: true }).click();
   await addProduct(page, '00000000-0000-0000-0000-000000000001');
 }

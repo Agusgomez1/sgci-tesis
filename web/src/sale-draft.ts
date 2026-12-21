@@ -15,8 +15,9 @@ interface DraftState {
   validation: SaleValidation | null;
 }
 type Lookup = (barcode: string, signal: AbortSignal) => Promise<ProductResult<Product>>;
-export const lineSubtotal = (line: DraftLine) => formatArs(parseArs(line.unitPrice) * BigInt(line.quantity));
-export const draftTotal = (lines: DraftLine[]) => formatArs(lines.reduce((sum, line) => sum + parseArs(lineSubtotal(line)), 0n));
+const subtotalCents = (line: DraftLine) => parseArs(line.unitPrice) * BigInt(line.quantity);
+export const lineSubtotal = (line: DraftLine) => formatArs(subtotalCents(line));
+export const draftTotal = (lines: DraftLine[]) => formatArs(lines.reduce((sum, line) => sum + subtotalCents(line), 0n));
 
 // Each complete reading has its own token. Completed results drain in input order;
 // adding a unit and settling its pending token are published atomically.
@@ -111,7 +112,8 @@ export class SaleDraft {
       const next = this.readings.shift()!; const value = next.result!; let message = '';
       if (value.kind === 'data' && value.value.active && value.value.barcode === next.barcode) {
         if (!this.incorporate(value.value, 1)) message = 'No se agregó la lectura: revisá la cantidad del producto y las ediciones pendientes.';
-      } else if (value.kind === 'http-error' && value.code === 'PRODUCT_BARCODE_UNAVAILABLE') message = 'Código sin producto disponible: no existe o corresponde a un producto inactivo.';
+      } else if (value.kind === 'http-error' && value.code === 'PRODUCT_BARCODE_INACTIVE') message = 'Producto inactivo. Revisá el catálogo.';
+      else if (value.kind === 'http-error' && value.code === 'PRODUCT_BARCODE_UNAVAILABLE') message = 'Código sin producto disponible.';
       else if (value.kind === 'http-error' && value.code === 'PRODUCT_BARCODE_AMBIGUOUS') message = 'Código ambiguo. Revisá su asignación con el Administrador.';
       else message = 'No pudimos verificar este código. No se agregó ninguna unidad; revisá la conexión y volvé a ingresarlo.';
       if (message) this.state = { ...this.state, errors: [...this.state.errors, { id: next.id, barcode: next.barcode, message }] };

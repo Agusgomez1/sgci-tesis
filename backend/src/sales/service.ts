@@ -4,6 +4,7 @@ import type { Principal } from '../auth/identity.ts';
 import { withTransaction } from '../db/transaction.ts';
 import { businessDayBounds } from '../db/dates.ts';
 import { HttpError } from '../http/errors.ts';
+import { exactFields as saleFields } from '../http/input.ts';
 import { productId } from '../products/service.ts';
 import { formatArs, parseArs } from '../shared/money.ts';
 import { visibleSaleValidation } from '../shared/sale-validation.ts';
@@ -22,7 +23,7 @@ interface Sale {
   consolidation_validation: unknown;
   payment_id: string | null; payment_state: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'CANCELADO'; payment_amount: string;
   payment_created_at: Date; received_at: Date | null; payment_username: string; payment_display_name: string;
-  payment_method: PaymentMethod; payment_provider: 'MERCADO_PAGO' | null; payment_channel: 'QR' | 'POINT' | null;
+  academic_origin: string | null; payment_method: PaymentMethod; payment_provider: 'MERCADO_PAGO' | null; payment_channel: 'QR' | 'POINT' | null;
   payment_instrument: 'DEBITO' | 'CREDITO' | null; external_order: string | null; external_status: ExternalStatus;
   external_checked_at: Date | null; external_occupied: boolean; external_incident: 'LATE_APPROVAL' | null;
   external_monitoring: 'READY' | 'SUSPENDED' | 'FINISHED' | null;
@@ -35,11 +36,7 @@ interface Sale {
   refund_display_name: string; refund_registered_at: Date; refund_returned: boolean;
   receipt_reference: string | null; missing_receipt_reason: string | null;
 }
-export function saleFields(body: unknown, keys: string[]): Record<string, unknown> {
-  if (!body || typeof body !== 'object' || Array.isArray(body) ||
-      Object.keys(body).sort().join(',') !== keys.sort().join(',')) throw new HttpError('INVALID_INPUT');
-  return body as Record<string, unknown>;
-}
+export { saleFields };
 export function saleItems(value: unknown): Item[] {
   if (!Array.isArray(value) || !value.length) throw new HttpError('INVALID_INPUT');
   const totals = new Map<string, number>();
@@ -83,7 +80,7 @@ export async function saleDomain<T>(work: () => Promise<T>, administrator = fals
 const money = (value: string) => formatArs(parseArs(value));
 const summaryColumns = `s.*,r.reviewed_at,r.total,
   pay.method payment_method,pay.provider payment_provider,pay.channel payment_channel,pay.instrument payment_instrument,
-  ext.id external_order,COALESCE(dispatch.last_outcome,CASE WHEN dispatch.attempted_at IS NULL THEN 'PREPARED' ELSE 'UNCERTAIN' END) external_status,
+  to_jsonb(ext)->>'academic_origin' academic_origin, ext.id external_order,COALESCE(dispatch.last_outcome,CASE WHEN dispatch.attempted_at IS NULL THEN 'PREPARED' ELSE 'UNCERTAIN' END) external_status,
   dispatch.last_checked_at external_checked_at,occupancy.order_id IS NOT NULL external_occupied,incident.reason external_incident,poll.state external_monitoring,
   pay.id payment_id,pay.state payment_state,pay.amount::text payment_amount,pay.created_at payment_created_at,pay.received_at,
   pay.username payment_username,pay.display_name payment_display_name,u.active owner_active,u.role owner_role,
@@ -91,7 +88,7 @@ const summaryColumns = `s.*,r.reviewed_at,r.total,
   refund.refunded_on,refund.reason refund_reason,refund.responsible_id refund_responsible_id,refund.username refund_username,
   refund.display_name refund_display_name,refund.registered_at refund_registered_at,refund.returned refund_returned,
   refund.receipt_reference,refund.missing_receipt_reason`;
-const summaryTables = `sgci.sales s JOIN sgci.users u ON u.id=s.responsible_id JOIN sgci.sale_revisions r ON r.id=s.current_revision_id
+const summaryTables = (sales: 'sgci.sales' | 'selected') => `${sales} s JOIN sgci.users u ON u.id=s.responsible_id JOIN sgci.sale_revisions r ON r.id=s.current_revision_id
   LEFT JOIN sgci.payments pay ON pay.sale_id=s.id LEFT JOIN sgci.refunds refund ON refund.sale_id=s.id
   LEFT JOIN sgci.external_orders ext ON ext.payment_id=pay.id LEFT JOIN sgci.external_dispatch dispatch ON dispatch.order_id=ext.id
   LEFT JOIN sgci.external_occupancy occupancy ON occupancy.order_id=ext.id LEFT JOIN sgci.external_incidents incident ON incident.order_id=ext.id
@@ -120,9 +117,11 @@ function presentSummary(row: Omit<Sale, 'item_count' | 'lines'>, principal: Prin
       responsible: { id: row.resolved_by, username: row.resolved_username, displayName: row.resolved_display_name },
       previousBlocker: row.resolved_blocker, previousBlockedAt: row.resolved_blocked_at, noCashReceived: row.cash_not_received, refundId: row.resolution_refund_id },
     payment: row.payment_id === null ? null : { id: row.payment_id, method: row.payment_method, state: row.payment_state,
+      ...(row.academic_origin==='ACADEMICA_SINTETICA' && {simulated:true as const}),
       provider: row.payment_provider, channel: row.payment_channel, instrument: row.payment_instrument,
       external: row.external_order === null ? null : { status: row.external_status, lastCheckedAt: row.external_checked_at,
-        resourceOccupied: row.external_occupied, requiresAdministrator: row.external_incident !== null, incident: row.external_incident, monitoring: row.external_monitoring },
+        resourceOccupied: row.external_occupied, requiresAdministrator: row.external_incident !== null ||
+          (row.payment_channel === 'POINT' && row.external_status === 'REVIEW'), incident: row.external_incident, monitoring: row.external_monitoring },
       amount: money(row.payment_amount), currency: row.currency, createdAt: row.payment_created_at, receivedAt: row.received_at,
       responsible: { id: row.responsible_id, username: row.payment_username, displayName: row.payment_display_name } } };
 }
@@ -134,7 +133,7 @@ async function read(db: Pool | PoolClient, principal: Principal, owner: string |
       (SELECT product_id AS "productId",product_code code,product_name name,product_description description,
         quantity,unit_price::text AS "unitPrice",subtotal::text subtotal FROM sgci.sale_lines
         WHERE revision_id=r.id AND ($3::uuid IS NULL OR product_id>$3) ORDER BY product_id LIMIT 101) page),'[]'::jsonb) lines
-    FROM ${summaryTables}
+    FROM ${summaryTables('sgci.sales')}
     WHERE s.id=$1 AND ($2::uuid IS NULL OR s.responsible_id=$2)`, [id, owner, after]);
   const row = rows[0];
   if (!row) throw new HttpError('NOT_FOUND');
@@ -165,6 +164,8 @@ export class SaleService {
     ), page AS (
       SELECT id FROM filtered WHERE $4::timestamptz IS NULL OR (created_at,id)<($4,$5::uuid)
         ORDER BY created_at DESC,id DESC LIMIT $6
+    ), selected AS MATERIALIZED (
+      SELECT s.* FROM page JOIN sgci.sales s ON s.id=page.id
     ), details AS (
       SELECT ${summaryColumns},
         (SELECT count(*)::integer FROM sgci.sale_lines WHERE revision_id=r.id) item_count,
@@ -172,7 +173,7 @@ export class SaleService {
           SELECT product_id AS "productId",product_name name,quantity FROM sgci.sale_lines
             WHERE revision_id=r.id ORDER BY product_id LIMIT 3
         ) line),'[]'::jsonb) preview
-      FROM ${summaryTables} JOIN page ON page.id=s.id
+      FROM ${summaryTables('selected')}
     ) SELECT meta.*,details.* FROM meta LEFT JOIN details ON true
       ORDER BY details.created_at DESC,details.id DESC`,
     [bounds.start, bounds.endExclusive, filter.state, filter.after?.createdAt ?? null, filter.after?.id ?? null, filter.limit + 1]);
@@ -203,12 +204,20 @@ export class SaleService {
       return read(client, principal, principal.userId, id);
     }), principal.role === 'ADMINISTRADOR');
   }
-  async get(principal: Principal, value: unknown, query: Record<string, unknown> = {}) {
+  async get(principal: Principal, value: unknown, query: Record<string, unknown> = {}, reader: Pool | PoolClient = this.pool) {
     authorize(principal, 'sales.read');
     if (Object.keys(query).some(key => !['after', 'revisionId'].includes(key)) ||
         (query.after !== undefined && query.revisionId === undefined)) throw new HttpError('INVALID_INPUT');
-    return read(this.pool, principal, null, productId(value), query.after === undefined ? null : productId(query.after),
+    return read(reader, principal, null, productId(value), query.after === undefined ? null : productId(query.after),
       query.revisionId === undefined ? undefined : productId(query.revisionId));
+  }
+  async responsibleId(principal: Principal, value: unknown) {
+    authorize(principal, 'sales.read');
+    const { rows } = await this.pool.query<{ responsible_id: string }>(`SELECT s.responsible_id
+      FROM sgci.sales s JOIN sgci.users u ON u.id=s.responsible_id
+      JOIN sgci.sale_revisions r ON r.id=s.current_revision_id WHERE s.id=$1`, [productId(value)]);
+    if (!rows[0]) throw new HttpError('NOT_FOUND');
+    return rows[0].responsible_id;
   }
   async getOwn(principal: Principal, value: unknown) {
     authorize(principal, 'sales.create');

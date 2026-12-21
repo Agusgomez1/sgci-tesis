@@ -1,3 +1,4 @@
+import { DatabaseError } from 'pg';
 import type { ErrorRequestHandler } from 'express';
 import { parseSaleValidation } from '../shared/sale-validation.ts';
 import type { SaleValidation } from '../shared/sale-validation.ts';
@@ -10,6 +11,7 @@ const errors = {
   PRODUCT_BARCODE_TAKEN: { status: 409, message: 'El código de barras ya está asignado a un producto, incluso si está inactivo.' },
   PRODUCT_BARCODE_CHANGED: { status: 409, message: 'El código de barras cambió. Consultá y revisá el producto antes de guardar nuevamente.' },
   PRODUCT_BARCODE_AMBIGUOUS: { status: 409, message: 'El código de barras coincide con más de un producto. No se puede seleccionar.' },
+  PRODUCT_BARCODE_INACTIVE: { status: 404, message: 'Ese código corresponde a un producto inactivo.' },
   PRODUCT_BARCODE_UNAVAILABLE: { status: 404, message: 'No hay un producto activo con ese código de barras.' },
   STOCK_CHANGED: { status: 409, message: 'El stock cambió desde la revisión. Revisá nuevamente el conteo y la diferencia antes de confirmar.' },
   SALE_CHANGED: { status: 409, message: 'La preparación cambió. Consultá y revisá el detalle vigente antes de aceptarlo.' },
@@ -66,6 +68,8 @@ export function errorHandler(report: ErrorReporter = reportUnexpectedError): Err
   return (error: unknown, _req, res, _next) => {
     const code = classifyError(error);
     const requestId = String(res.getHeader('X-Request-Id'));
+    res.locals.diagnosticCode = code === 'INTERNAL_ERROR' && error instanceof DatabaseError
+      ? 'PERSISTENCE_ERROR' : code;
     if (code === 'INTERNAL_ERROR') report(requestId);
     if (res.headersSent) {
       res.destroy();
