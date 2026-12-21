@@ -1,16 +1,16 @@
+import { validObservations } from '../shared/expense-observations.ts';
 import { HttpError } from '../http/errors.ts';
+import { exactFields as expenseFields } from '../http/input.ts';
 import { productId } from '../products/service.ts';
 import { validateDate, validateDateRange } from '../shared/dates.ts';
 import { formatArs, parseArs } from '../shared/money.ts';
 import { tablePosition, tableQuery } from '../shared/table-query.ts';
 
-export function expenseFields(value: unknown, keys: string[]): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.keys(value).sort().join(',') !== keys.sort().join(',')) throw new HttpError('INVALID_INPUT');
-  return value as Record<string, unknown>;
-}
+export { expenseFields };
 export function expenseInput(value: unknown) {
-  const input = expenseFields(value, ['id', 'spentOn', 'concept', 'amount']);
+  const input = expenseFields(value, ['id', 'spentOn', 'concept', 'amount'], ['observations']);
+  const notes = input.observations ?? '';
+  if (!validObservations(notes)) throw new HttpError('INVALID_INPUT');
   const id = productId(input.id).toLowerCase();
   try {
     validateDate(input.spentOn);
@@ -18,7 +18,7 @@ export function expenseInput(value: unknown) {
         [...input.concept].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) ||
         typeof input.amount !== 'string' || input.amount.length > 100 ||
         parseArs(input.amount) <= 0n) throw new Error();
-    return { id, spentOn: input.spentOn, concept: input.concept.trim(), amount: formatArs(parseArs(input.amount)) };
+    return { id, observations: notes.trim() || null, spentOn: input.spentOn, concept: input.concept.trim(), amount: formatArs(parseArs(input.amount)) };
   } catch { throw new HttpError('INVALID_INPUT'); }
 }
 

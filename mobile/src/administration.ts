@@ -1,8 +1,12 @@
+import { validObservations } from '../../backend/src/shared/expense-observations.ts';
+import { metadata, pageSize, validCursor, validSearch } from './list-search.ts';
+import type { TableMeta } from './list-search.ts';
 import { displayReadTime, validFilter } from './sales.ts';
 
 export interface Period { from: string; through: string }
 interface Identity { id: string; username: string; displayName: string }
 export interface Expense {
+  observations?: string | null;
   id: string; spentOn: string; concept: string; amount: string; currency: 'ARS';
   state: 'VIGENTE' | 'BAJA'; registeredAt: string; responsible: Identity;
   void: { registeredAt: string; responsible: Identity } | null;
@@ -12,9 +16,9 @@ export interface Summary extends Period {
   salesCount: string; salesTotal: string; expensesTotal: string; difference: string;
 }
 export interface ExpenseFilter extends Period { state: '' | 'VIGENTE' | 'BAJA' }
-export type AdminQuery = { kind: 'expenses'; filter: ExpenseFilter; after: string | null }
+export type AdminQuery = { kind: 'expenses'; filter: ExpenseFilter; after: string | null; q?: string }
   | { kind: 'expense'; id: string } | { kind: 'summary'; period: Period };
-export type AdminResult = { kind: 'expenses'; expenses: Expense[]; next: string | null }
+export type AdminResult = { kind: 'expenses'; expenses: Expense[]; next: string | null; meta?: TableMeta }
   | { kind: 'expense'; expense: Expense } | { kind: 'summary'; summary: Summary }
   | { kind: 'invalid' | 'unavailable' | 'discarded' } | { kind: 'http'; status: number };
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
@@ -32,6 +36,7 @@ function identity(v: unknown): Identity | null {
 export function parseExpense(v: unknown): Expense | null {
   if (!v || typeof v !== 'object') return null;
   const row = v as Partial<Expense>;
+  if (row.observations != null && (!validObservations(row.observations) || !row.observations.trim())) return null;
   if (!uuid(row.id) || typeof row.spentOn !== 'string' || !validPeriod({ from: row.spentOn, through: row.spentOn }) ||
       !text(row.concept) || !money(row.amount) || row.amount === '0.00' || row.currency !== 'ARS' || !instant(row.registeredAt)) return null;
   const responsible = identity(row.responsible);
@@ -44,7 +49,7 @@ export function parseExpense(v: unknown): Expense | null {
     if (!actor) return null;
     voided = { registeredAt: row.void.registeredAt, responsible: actor };
   } else return null;
-  return { id: row.id, spentOn: row.spentOn, concept: row.concept, amount: row.amount, currency: 'ARS',
+  return { ...(row.observations !== undefined && { observations: row.observations }), id: row.id, spentOn: row.spentOn, concept: row.concept, amount: row.amount, currency: 'ARS',
     state: row.state, registeredAt: row.registeredAt, responsible, void: voided };
 }
 export function parseSummary(v: unknown, period: Period): Summary | null {
@@ -69,10 +74,15 @@ export function parseAdministration(value: unknown, query: AdminQuery): AdminRes
     return expense?.id === query.id ? { kind: 'expense', expense } : { kind: 'invalid' };
   }
   const page = value as { expenses?: unknown; next?: unknown };
-  if (!Array.isArray(page.expenses) || page.expenses.length > 100 || !(page.next === null || cursor(page.next))) return { kind: 'invalid' };
+  if (!Array.isArray(page.expenses) || page.expenses.length > 100 || !(page.next === null || validCursor(page.next)) ||
+      (query.q === undefined && page.next !== null && !cursor(page.next))) return { kind: 'invalid' };
   const expenses = page.expenses.map(parseExpense);
   if (!expenses.every((row): row is Expense => !!row) || new Set(expenses.map(row => row.id)).size !== expenses.length || page.next && !expenses.length ||
       expenses.some(row => row.spentOn < query.filter.from || row.spentOn > query.filter.through || query.filter.state && row.state !== query.filter.state)) return { kind: 'invalid' };
+  if (query.q !== undefined) {
+    const meta = metadata(value, query.q, query.after, expenses.length);
+    return meta ? { kind: 'expenses', expenses, next: page.next, meta } : { kind: 'invalid' };
+  }
   return { kind: 'expenses', expenses, next: page.next };
 }
 export function createAdministrationApi(base: string, fetcher: typeof fetch = fetch, timeoutMs = 8000) {
@@ -85,8 +95,10 @@ export function createAdministrationApi(base: string, fetcher: typeof fetch = fe
       if (!validPeriod(query.period)) return { kind: 'invalid' };
       path = '/summary?' + new URLSearchParams({ ...query.period });
     } else {
-      if (!validPeriod(query.filter) || !['', 'VIGENTE', 'BAJA'].includes(query.filter.state) || query.after !== null && !cursor(query.after)) return { kind: 'invalid' };
+      if (!validPeriod(query.filter) || !['', 'VIGENTE', 'BAJA'].includes(query.filter.state) || (query.q !== undefined && !validSearch(query.q)) ||
+          (query.after !== null && !(query.q === undefined ? cursor(query.after) : validCursor(query.after)))) return { kind: 'invalid' };
       path = '/expenses?' + new URLSearchParams({ from: query.filter.from, through: query.filter.through,
+        ...(query.q === undefined ? {} : { q: query.q.trim(), limit: String(pageSize) }),
         ...(query.filter.state ? { state: query.filter.state } : {}), ...(query.after ? { after: query.after } : {}) });
     }
     const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), timeoutMs);

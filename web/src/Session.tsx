@@ -13,7 +13,7 @@ export function useSession() {
     if (!store) return;
     void store.verify();
     const offline = () => store.suspend();
-    const visible = () => { if (document.visibilityState === 'visible') store.refresh(); };
+    const visible = () => { if (document.visibilityState === 'visible') store.onVisible(); else store.onHidden(); };
     const restored = (event: PageTransitionEvent) => { if (event.persisted) void store.verify(); };
     window.addEventListener('offline', offline);
     window.addEventListener('focus', store.refresh);
@@ -41,7 +41,7 @@ export function SessionPanel({ store, state }: { store: SessionStore | null; sta
   return <section className="login-panel" aria-labelledby="login-title">
     <p className="eyebrow">Acceso al sistema</p><h1 id="login-title">Iniciar sesión</h1>
     <p>Ingresá con tu cuenta de SGCI.</p>
-    {busy ? <p className="session-message" role="status">{state.kind === 'closing' ? 'Cerrando sesión…' : state.kind === 'submitting' ? 'Verificando credenciales…' : 'Comprobando sesión…'}</p> : null}
+    {busy ? <p className="session-message loading-check" role="status">{state.kind === 'closing' ? 'Cerrando sesión…' : state.kind === 'submitting' ? 'Verificando credenciales…' : 'Comprobando sesión…'}</p> : null}
     {state.kind === 'anonymous' && state.message ? <p className="session-message" role="status">{state.message}</p> : null}
     {state.kind === 'uncertain' ? <div className="session-message" role="alert"><p>{state.message}</p><div className="session-actions">
       <button onClick={() => { void (state.closing ? store.logout() : store.verify()); }}>{state.closing ? 'Reintentar cierre' : 'Verificar sesión'}</button>

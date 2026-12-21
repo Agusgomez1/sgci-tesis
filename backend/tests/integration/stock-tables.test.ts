@@ -93,6 +93,54 @@ test('T79 búsqueda y páginas de movimientos preservan historia, permisos y con
     assert.equal((await page('caja.nueva')).total,'0');assert.equal((await page('Responsable nuevo')).total,'0');
     assert.ok((await page('venta')).movements.every(m=>m.product.code==='HIST'&&m.product.name==='Producto histórico'));
   });
+  await t.test('B1 historial global: orden compuesto, filtros históricos, permisos y lectura sin efectos', async () => {
+    const before = await snapshot();
+    const globalPage = (filters: Record<string,string>, headers=identities[0]!) =>
+      fetch(base.replace(/products$/, 'movements?') + new URLSearchParams({...range, limit:'25', ...filters}), {headers});
+    const expected = (await owner.query('SELECT id FROM sgci.stock_movements ORDER BY occurred_at DESC,id DESC')).rows.map(row=>row.id);
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let first = '';
+    do {
+      const response = await globalPage(cursor ? {after:cursor} : {});
+      assert.equal(response.status,200);
+      const result = await response.json() as Page;
+      assert.equal(result.total,String(expected.length));
+      assert.equal(result.offset,String(seen.length));
+      seen.push(...result.movements.map(m=>m.id));
+      cursor=result.next;
+      first ||= cursor ?? '';
+    } while(cursor);
+    assert.ok(seen.length>100);
+    assert.deepEqual(seen,expected);
+    assert.ok(first);
+    const [version, scope, [at, movementId]] = JSON.parse(Buffer.from(first, 'base64url').toString('utf8'));
+    for (const position of [[at], [movementId, at], [at, 'invalid'], ['2000-01-01T12:00:00.000Z', movementId], [at, movementId, '1']]) {
+      const after = Buffer.from(JSON.stringify([version, scope, position])).toString('base64url');
+      assert.equal((await globalPage({after})).status, 400);
+    }
+    for (const patch of [{q:'otra'}, {limit:'50'}, {from:'2000-01-01'}, {through:'9999-12-31'}]) {
+      assert.equal((await globalPage({after:first, ...patch})).status, 400);
+    }
+    const individual = await page('', 25);
+    assert.ok(individual.next);
+    for (const after of [first.slice(0, -1), first + '=', '123', individual.next]) {
+      assert.equal((await globalPage({after})).status, 400);
+    }
+    assert.equal((await call(new URLSearchParams({...range, q:'', limit:'25', after:first}).toString())).status, 400);
+    const filters={productId:product.id, type:'VENTA', q:'historico', responsible:'jose nandu'};
+    const filtered=await (await globalPage(filters)).json() as Page;
+    assert.equal(filtered.total,'125');
+    assert.ok(filtered.movements.every(m=>m.type==='VENTA'&&m.product.code==='HIST'&&m.responsible.username==='caja.original'));
+    for(const query of [{...filters,responsible:'caja.nueva'}, {...filters,productId:other.id}, {q:'CAMBIADO'},
+      {from:'2000-01-01',through:'2000-01-01'}, {q:'%'}]) assert.equal(((await (await globalPage(query)).json()) as Page).total,'0');
+    assert.equal(((await (await globalPage({q:'other',type:'AJUSTE'})).json()) as Page).total,'1');
+    assert.equal((await globalPage({},{})).status,401);
+    for(const who of identities.slice(1)) assert.equal((await globalPage({},who)).status,403);
+    for(const invalid of [{after:first, type:'VENTA'},{after:first,responsible:'otro'},{after:first,productId:other.id},
+      {after:'x'},{from:'bad'}, {type:'BAJA'},{productId:'1'},{limit:'101'}]) assert.equal((await globalPage(invalid)).status,400);
+    assert.deepEqual(await snapshot(),before);
+  });
   await t.test('autorización y parámetros/cursor válidos solo en su contexto',async()=>{
     const params=new URLSearchParams({...range,q:'cafe',limit:'25'}).toString();const first=await page('cafe');assert.ok(first.next);
     assert.equal((await call(params,product.id,{})).status,401);

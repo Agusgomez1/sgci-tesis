@@ -1,8 +1,9 @@
+import { colors } from './src/theme';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { readApiBase } from './src/config';
+import { isAcademicProfile, readApiBase } from './src/config';
 import { createSessionApi } from './src/api';
 import { createCredentialStorage } from './src/storage';
 import { SessionStore } from './src/session';
@@ -50,19 +51,18 @@ function SessionScreen() {
   if (store && state?.kind === 'authenticated' && state.user.role === 'ADMINISTRADOR' && (screen === 'expenses' || screen === 'summary')) return <AdministrationScreen
     key={`${state.user.userId}-${screen}`} session={store} mode={screen} base={readApiBase(process.env.EXPO_PUBLIC_API_URL, __DEV__)}
     onBack={() => setScreen('account')} onLowStock={() => setScreen('low')} />;
-  return <SafeAreaView style={styles.safe}>
-    <StatusBar style="dark" />
+  return <View style={styles.safe}>
     <KeyboardAvoidingView style={styles.flex} behavior="height">
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
         <View style={styles.brand}><View style={styles.mark}><Text style={styles.markText}>S</Text></View>
-          <View><Text style={styles.brandName}>SGCI</Text><Text style={styles.caption}>Gestión comercial · Mobile</Text></View></View>
+          <View><Text style={styles.brandName}>SGCI</Text><Text style={styles.caption}>Gestión comercial</Text></View></View>
         {!store || !state ? <View style={styles.card}><Text accessibilityRole="header" style={styles.heading}>Acceso sin configurar</Text>
           <Text style={styles.copy}>La dirección del servicio no es válida. Consultá al responsable de la configuración.</Text></View>
           : state.kind === 'authenticated' ? <>
             <Text style={styles.eyebrow}>TU CUENTA</Text><Text accessibilityRole="header" style={styles.heading}>Sesión verificada</Text>
             <View style={styles.card}><Text style={styles.name}>{state.user.displayName}</Text><Text style={styles.copy}>{state.user.username}</Text>
               <View style={styles.badge}><Text style={styles.badgeText}>{state.user.role === 'ADMINISTRADOR' ? 'Administrador' : 'Cajero'}</Text></View>
-              <Text style={styles.copy}>Consultá productos, disponibilidad y ventas. Este canal permite consultar información, sin modificarla.</Text>
+              <Text style={styles.copy}>Solo consulta.</Text>
               <Button title="Consultar productos" onPress={() => setScreen('products')} />
               <Button title="Consultar ventas" onPress={() => setScreen('sales')} />
               {state.user.role === 'ADMINISTRADOR' && <>
@@ -74,15 +74,14 @@ function SessionScreen() {
             </View>
           </> : <>
             <Text style={styles.eyebrow}>ACCESO AL SISTEMA</Text><Text accessibilityRole="header" style={styles.heading}>Iniciar sesión</Text>
-            <Text style={styles.copy}>Usá la misma cuenta que en la Web.</Text>
             <View style={styles.card}>
               {busy ? <Text accessibilityLiveRegion="polite" style={styles.message}>{state.kind === 'submitting' ? 'Verificando credenciales…' : state.kind === 'closing' ? 'Cerrando sesión…' : 'Comprobando sesión…'}</Text>
                 : state.kind === 'uncertain' ? <>
-                  <Text accessibilityLiveRegion="assertive" style={styles.message}>{state.message}</Text>
+                  <Text accessibilityLiveRegion="assertive" style={[styles.message, { color: colors.warning }]}>{state.message}</Text>
                   <Button title={state.closing ? 'Reintentar cierre' : 'Verificar sesión'} onPress={() => { void (state.closing ? store.logout() : store.verify()); }} />
                   {!state.closing && <Button title="Cerrar sesión" secondary onPress={() => { void store.logout(); }} />}
                 </> : <>
-                  {state.kind === 'anonymous' && <Text accessibilityLiveRegion="polite" style={styles.message}>{state.message}</Text>}
+                  {state.kind === 'anonymous' && <Text accessibilityLiveRegion="polite" style={[styles.message, { color: colors.warning }]}>{state.message}</Text>}
                   <Text style={styles.label}>Usuario</Text>
                   <TextInput accessibilityLabel="Usuario" testID="username" value={username} onChangeText={setUsername}
                     autoCapitalize="none" autoCorrect={false} autoComplete="username" maxLength={64} style={styles.input} />
@@ -93,28 +92,63 @@ function SessionScreen() {
                 </>}
             </View>
           </>}
-        <Text style={styles.footer}>Proyecto académico · En desarrollo</Text>
       </ScrollView>
     </KeyboardAvoidingView>
-  </SafeAreaView>;
+  </View>;
 }
-export default function App() { return <SafeAreaProvider><SessionScreen /></SafeAreaProvider>; }
+const academic = process.env.EXPO_PUBLIC_API_URL === 'https://sgci-academico.onrender.com/api';
+function SyntheticEnvironment(){
+  const [ready,setReady]=useState(false);
+  const [error,setError]=useState(false);
+  const [attempt,retry]=useState(0);
+  useEffect(()=>{
+    const abort=new AbortController();
+    const timer=setTimeout(()=>abort.abort(),8000);
+    setError(false);
+    const verify=async()=>{
+      const base=readApiBase(process.env.EXPO_PUBLIC_API_URL,__DEV__);
+      if(!academic && !['127.0.0.1','10.0.2.2','localhost'].includes(new URL(base).hostname)) throw Error();
+      const r=await fetch(base+(academic?'/fiscal/environment':'/demo/environment'),{signal:abort.signal,redirect:'error'});
+      if(!r.ok) throw Error();
+      const profile=await r.json();
+      if(academic ? !isAcademicProfile(profile) : profile.environment!=='DEMOSTRACION_SINTETICA') throw Error();
+      if(!abort.signal.aborted)setReady(true);
+    };
+    void verify().catch(()=>setError(true)).finally(()=>clearTimeout(timer));
+    return ()=>{clearTimeout(timer);abort.abort();};
+  },[attempt]);
+  return <View style={styles.flex}>
+    <View style={styles.environment}>
+      <Text style={styles.environmentName}>{academic ? 'Ensayo académico' : 'DEMOSTRACIÓN'}</Text>
+      <Text style={styles.environmentNote}>Datos sintéticos sin validez fiscal</Text>
+    </View>
+    {ready?<SessionScreen/>:error?<Button title={academic?'Reintentar conexión académica':'Reintentar conexión con la demo'} onPress={()=>retry(n=>n+1)}/>:<Text>Verificando el entorno…</Text>}</View>;
+}
+export default function App() {
+  return <SafeAreaProvider><SafeAreaView style={styles.safe}>
+    <StatusBar style="dark" />
+    {academic || process.env.EXPO_PUBLIC_DEMO_UNIFICADA==='1'?<SyntheticEnvironment/>:<SessionScreen/>}
+  </SafeAreaView></SafeAreaProvider>;
+}
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 }, safe: { flex: 1, backgroundColor: '#f4f6f5' },
-  page: { padding: 24, flexGrow: 1, gap: 14 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 24 },
-  mark: { backgroundColor: '#163c39', width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  markText: { color: '#fff', fontSize: 28, fontWeight: '700' }, brandName: { color: '#223b3a', fontWeight: '700', fontSize: 24 },
-  caption: { color: '#596d67', fontSize: 12 }, eyebrow: { fontSize: 11, letterSpacing: 1.8, color: '#466d62', fontWeight: '700' },
-  heading: { fontSize: 30, fontWeight: '600', color: '#223b3a' }, copy: { color: '#596d67', fontSize: 15, lineHeight: 23 },
-  card: { borderRadius: 16, backgroundColor: '#fff', borderWidth: 1, borderColor: '#dce5df', padding: 20, gap: 16 },
-  name: { color: '#223b3a', fontSize: 23, fontWeight: '600' }, badge: { alignSelf: 'flex-start', paddingVertical: 6, paddingHorizontal: 12, backgroundColor: '#e7f1ec', borderRadius: 6 },
-  badgeText: { color: '#19584d', fontWeight: '600' }, message: { color: '#43574d', backgroundColor: '#f3f5ed', padding: 12, borderRadius: 6, fontSize: 14, lineHeight: 21 },
-  label: { fontSize: 14, fontWeight: '600', color: '#223b3a', marginBottom: -8 },
-  input: { minHeight: 48, borderWidth: 1, borderColor: '#8da49b', borderRadius: 6, padding: 12, color: '#223b3a', fontSize: 16 },
-  button: { minHeight: 48, borderRadius: 8, padding: 13, backgroundColor: '#226d60', alignItems: 'center', justifyContent: 'center' },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' }, secondary: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#226d60' },
-  secondaryText: { color: '#226d60' }, disabled: { opacity: 0.5 }, pressed: { opacity: 0.8 },
-  footer: { fontSize: 12, color: '#66796f', textAlign: 'center', marginTop: 'auto', paddingTop: 24 },
+  environment: { backgroundColor: colors.paper, borderBottomColor: colors.border, borderBottomWidth: 1,
+    paddingHorizontal: 12, paddingVertical: 6, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  environmentName: { color: colors.primary, fontWeight: '700', fontSize: 12, borderLeftWidth: 3, borderColor: colors.cyan, paddingLeft: 6 },
+  environmentNote: { color: colors.muted, fontSize: 12 },
+  flex: { flex: 1 }, safe: { flex: 1, backgroundColor: colors.canvas },
+  page: { padding: 18, flexGrow: 1, gap: 10 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
+  mark: { backgroundColor: colors.primary, borderColor: colors.cyan, borderWidth: 1, width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  markText: { borderBottomWidth: 2, borderBottomColor: colors.cyan, lineHeight: 29, color: colors.paper, fontSize: 28, fontWeight: '700' }, brandName: { color: colors.ink, fontWeight: '700', fontSize: 24 },
+  caption: { color: colors.muted, fontSize: 12 }, eyebrow: { fontSize: 11, letterSpacing: 1.8, color: colors.primary, fontWeight: '700' },
+  heading: { fontSize: 28, fontWeight: '700', color: colors.navy }, copy: { color: colors.muted, fontSize: 15, lineHeight: 23 },
+  card: { borderRadius: 12, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 16 },
+  name: { color: colors.ink, fontSize: 23, fontWeight: '600' }, badge: { alignSelf: 'flex-start', paddingVertical: 6, paddingHorizontal: 12, backgroundColor: colors.tint, borderRadius: 6 },
+  badgeText: { color: colors.navy, fontWeight: '600' }, message: { color: colors.navy, backgroundColor: colors.tint, padding: 12, borderRadius: 6, fontSize: 14, lineHeight: 21 },
+  label: { fontSize: 14, fontWeight: '600', color: colors.ink, marginBottom: -4 },
+  input: { minHeight: 48, borderWidth: 1, borderColor: colors.input, borderRadius: 6, padding: 12, color: colors.ink, fontSize: 16 },
+  button: { minHeight: 48, borderRadius: 8, padding: 11, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  buttonText: { color: colors.paper, fontSize: 16, fontWeight: '600' }, secondary: { backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.primary },
+  secondaryText: { color: colors.primary }, disabled: { backgroundColor: colors.muted }, pressed: { opacity: 0.8 },
 });

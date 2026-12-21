@@ -61,8 +61,8 @@ export function parseProductTablePage(value: unknown, criteria: TableCriteria, a
 
 // Presentation keeps decimal text intact, including amounts beyond Number's precision.
 export function displayPrice(price: string): string {
-  const [whole, cents] = price.split('.');
-  return `ARS ${whole!.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${cents}`;
+  const [whole, cents = ''] = price.split('.');
+  return `ARS ${whole!.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${cents.padEnd(2, '0')}`;
 }
 export function productInput(fields: { code: string; name: string; description: string; price: string; minimumStock: string; barcode: string }, expectedBarcodeVersion?: string): ProductInput | null {
   const price = fields.price.trim().replace(',', '.');
@@ -83,16 +83,10 @@ export function parseBarcodeProduct(value: unknown, barcode: string): Product | 
 export async function lookupBarcode(barcode: string, signal: AbortSignal): Promise<ProductResult<Product>> {
   if (!validBarcode(barcode)) return { kind: 'http-error', status: 400 };
   const result = await requestJson(url(`/by-barcode?barcode=${encodeURIComponent(barcode)}`), {
-    credentials: 'same-origin', errorCodes: ['PRODUCT_BARCODE_UNAVAILABLE', 'PRODUCT_BARCODE_AMBIGUOUS'],
+    credentials: 'same-origin', errorCodes: ['PRODUCT_BARCODE_INACTIVE', 'PRODUCT_BARCODE_UNAVAILABLE', 'PRODUCT_BARCODE_AMBIGUOUS'],
   }, { signal });
   if (result.kind !== 'data') return result;
   const value = parseBarcodeProduct(result.value, barcode);
-  return value ? { kind: 'data', value } : { kind: 'invalid-response' };
-}
-export async function listProducts(after: string | null, signal: AbortSignal): Promise<ProductResult<ProductPage>> {
-  const result = await requestJson(url(after ? `?after=${encodeURIComponent(after)}` : ''), { credentials: 'same-origin' }, { signal });
-  if (result.kind !== 'data') return result;
-  const value = parseProductPage(result.value);
   return value ? { kind: 'data', value } : { kind: 'invalid-response' };
 }
 export async function productTable(criteria: TableCriteria, signal: AbortSignal, admin: boolean, low = false): Promise<ProductResult<ProductTablePage>> {

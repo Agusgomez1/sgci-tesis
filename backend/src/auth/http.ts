@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { Request, RequestHandler } from 'express';
 import { HttpError } from '../http/errors.ts';
+import { exactFields } from '../http/input.ts';
 import type { AuthConfig } from './config.ts';
 import { authorize } from './identity.ts';
 import type { Permission, Principal } from './identity.ts';
@@ -28,10 +29,10 @@ function credentials(req: Request, config: AuthConfig) {
 }
 
 export function requireSession(service: AuthService, permission?: Permission,
-  loadOwner?: (req: Request) => Promise<string | undefined>): RequestHandler {
+  loadOwner?: (req: Request) => Promise<string | undefined>, passiveGet = false): RequestHandler {
   return async (req, res, next) => {
     const { token, channel } = credentials(req, service.config);
-    const identity = await service.authenticate(token, channel);
+    const identity = await service.authenticate(token, channel, false, passiveGet && req.method === 'GET');
     if (permission) authorize(identity, permission, await loadOwner?.(req));
     res.locals.principal = identity;
     next();
@@ -47,9 +48,9 @@ export function createAuthRoutes(service: AuthService): Router {
   for (const [route, channel] of [['web', 'WEB'], ['mobile', 'MOBILE']] as const) {
     router.post(`/auth/${route}/login`, async (req, res) => {
       if (channel === 'WEB') checkWebOrigin(req, service.config);
-      if (!req.is('application/json') || !req.body || Array.isArray(req.body) ||
-          Object.keys(req.body).sort().join(',') !== 'password,username') throw new HttpError('INVALID_INPUT');
-      const result = await service.login(req.body.username, req.body.password, req.ip ?? '', channel);
+      if (!req.is('application/json')) throw new HttpError('INVALID_INPUT');
+      const body = exactFields(req.body, ['username', 'password']);
+      const result = await service.login(body.username, body.password, req.ip ?? '', channel);
       if (channel === 'WEB') {
         res.cookie(cookieName(service.config), result.token, cookieOptions(service.config));
         res.json({ user: result.principal });

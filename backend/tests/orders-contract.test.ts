@@ -62,6 +62,23 @@ test('identity and transaction are immutable; absent QR detail is rejected', () 
   assert.throws(() => inspectOrder(q, r), OrderContractError);
 });
 
+test('only an unpaid hybrid expiry bound to the known order and transaction proves reuse', () => {
+  const o = { ...operation('QR'), externalId: 'ORDlocal' };
+  const b = response(o), p = b.transactions.payments[0];
+  b.status = b.status_detail = p.status = p.status_detail = 'expired';
+  assert.equal(inspectOrder(o, b, p.id).observation.resourceAvailable, true);
+  assert.equal(inspectOrder(o, b).observation.resourceAvailable, false);
+  assert.equal(inspectOrder({ ...o, externalId: null }, b, p.id).observation.resourceAvailable, false);
+  assert.throws(() => inspectOrder(o, b, 'PAYother'), OrderContractError);
+  for (const invalid of [
+    {...b, total_paid_amount: null}, {...b, total_paid_amount: '0.01'},
+    {...b, transactions: { payments: [{ ...p, paid_amount: '0.01' }] }},
+    {...b, transactions: { payments: [{ ...p, status: 'created' }] }},
+    {...b, config: { qr: { mode: 'hybrid', external_pos_id: 'other' } }},
+    {...b, user_id: 789}, {...b, integration_data: { application_id: 789 }},
+  ]) assert.throws(() => inspectOrder(o, invalid, p.id), OrderContractError);
+});
+
 test('large amounts require exact decimal strings, never rounded JSON numbers', () => {
   const o={...operation(),amount:'9007199254740993.17'}, b=response(o);
   b.transactions.payments[0].amount=o.amount;
@@ -119,6 +136,30 @@ test('Point at_terminal is pending, never approval, release or a QR state', () =
       assert.throws(() => inspectOrder(o, b), OrderContractError);
     }
   }
+});
+
+for (const [state, detail, substate] of [
+  ['action_required', 'check_on_terminal', 'CHECK_ON_TERMINAL'],
+  ['failed', 'in_review', 'IN_REVIEW'],
+] as const) test(`Point ${detail} is correlated review; incompatible observations fail closed`, () => {
+  const o = {...operation(), externalId: 'ORDlocal'}, b = response(o), p = b.transactions.payments[0];
+  b.status = b.status_detail = p.status = state;
+  p.status_detail = detail;
+  const checked = inspectOrder(o, b, p.id);
+  assert.equal(checked.observation.outcome, 'REVIEW');
+  assert.equal(checked.reviewDetail, substate);
+  assert.equal(checked.observation.resourceAvailable, false);
+  for (const invalid of [
+    {...b, user_id: 999}, {...b, id: 'ORDother'}, {...b, live_mode: true},
+    {...b, status_detail: detail}, {...b, total_paid_amount: '100.00'},
+    {...b, transactions: { payments: [{...p, paid_amount: null}] }},
+    {...b, transactions: { payments: [{...p, status_detail: 'unknown'}] }},
+  ]) assert.throws(() => inspectOrder(o, invalid, p.id), OrderContractError);
+  assert.throws(() => inspectOrder(o, b, 'PAYother'), OrderContractError);
+  assert.throws(() => inspectOrder(o, b), OrderContractError);
+  const qr = {...operation('QR'), externalId: o.externalId}, q = response(qr);
+  Object.assign(q, {status: state, status_detail: state, transactions: b.transactions});
+  assert.throws(() => inspectOrder(qr, q, p.id), OrderContractError);
 });
 for (const [name, mutate] of Object.entries({ paid: (b: ReturnType<typeof response>): void => { b.transactions.payments[0].paid_amount = '100'; },
   mixed: (b: ReturnType<typeof response>): void => { b.transactions.payments[0].status = 'created'; },

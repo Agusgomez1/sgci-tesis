@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { normalizeUsername } from '../auth/identity.ts';
 import { hashPassword } from '../auth/password.ts';
 import { HttpError } from '../http/errors.ts';
+import { exactFields, uuid as cashierId } from '../http/input.ts';
 
 const columns = 'id, username, display_name AS "displayName", active';
 interface Cashier { id: string; username: string; displayName: string; active: boolean }
@@ -13,17 +14,7 @@ function name(value: unknown): string {
   }
   return value.trim();
 }
-export function cashierId(value: unknown): string {
-  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
-    throw new HttpError('INVALID_INPUT');
-  }
-  return value;
-}
-export function exactFields(value: unknown, keys: string[]): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      Object.keys(value).sort().join(',') !== keys.sort().join(',')) throw new HttpError('INVALID_INPUT');
-  return value as Record<string, unknown>;
-}
+export { cashierId, exactFields };
 async function unique<T>(operation: () => Promise<T>): Promise<T> {
   try { return await operation(); }
   catch (error) {

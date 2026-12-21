@@ -8,13 +8,35 @@ import { createApp } from '../src/app.ts';
 import { readAuthConfig } from '../src/auth/config.ts';
 import { createAuthRoutes } from '../src/auth/http.ts';
 import type { AuthService } from '../src/auth/service.ts';
-import { readRemoteConfig } from '../src/remote-config.ts';
+import { academicMode, academicTarget, readRemoteConfig } from '../src/remote-config.ts';
 
 const env = { NODE_ENV: 'production', HOST: '0.0.0.0', PORT: '10000',
   AUTH_WEB_ORIGIN: 'https://sgci.onrender.com', AUTH_TRUSTED_PROXY: '127.0.0.1',
   WEB_DIST_DIR: 'web/dist', PGHOST: 'ep-test.neon.tech', PGPORT: '5432', PGDATABASE: 'sgci_academic',
   PGUSER: 'sgci_app', PGPASSWORD: 'synthetic-test-value', PGSSLMODE: 'verify-full',
   RENDER: 'true', RENDER_EXTERNAL_URL: 'https://sgci.onrender.com' };
+
+test('entrega académica limitada al servicio, base, rol, endpoint directo y TLS acordados', () => {
+  const url = 'https://sgci-academico.onrender.com';
+  const app = { ...env, AUTH_PROXY_MODE: 'render-free', AUTH_WEB_ORIGIN: url, RENDER_EXTERNAL_URL: url,
+    PGHOST: 'ep-academic.us-east-1.aws.neon.tech' };
+  assert.equal(academicMode(app),'cash');
+  assert.equal(academicMode({...app,SGCI_ACADEMIC_PAYMENTS:'simulated'}),'simulated');
+  assert.throws(()=>academicMode({...app,SGCI_ACADEMIC_PAYMENTS:'official'}));
+  for(const key of ['SGCI_POINT_TOKEN','SGCI_MP_SECRET','MP_ACCESS_TOKEN','QR_CREDENTIAL','ARCA_CERT']) {
+    assert.throws(()=>academicTarget({...app,SGCI_ACADEMIC_PAYMENTS:'simulated',[key]:'forbidden'},'sgci_app'));
+  }
+  const endpoint = academicTarget(app, 'sgci_app');
+  assert.match(endpoint, /^[a-f0-9]{64}$/);
+  assert.equal(academicTarget({ ...app, PGUSER: 'sgci_migrator' }, 'sgci_migrator'), endpoint);
+  assert.notEqual(academicTarget({ ...app, PGHOST: 'ep-other.us-east-1.aws.neon.tech' }, 'sgci_app'), endpoint);
+  for (const change of [{ PGUSER: 'sgci_migrator' }, { PGDATABASE: 'sgci_commercial' }, { PGHOST: 'localhost' },
+    { PGHOST: 'ep-other-pooler.us-east-1.aws.neon.tech' }, { PGHOST: app.PGHOST + '.invalid' },
+    { PGSSLMODE: 'disable' }, { SGCI_TEST_ALLOW_RESET: 'yes' }, { AUTH_WEB_ORIGIN: env.AUTH_WEB_ORIGIN,
+      RENDER_EXTERNAL_URL: env.RENDER_EXTERNAL_URL }, { MP_ACCESS_TOKEN: 'blocked' }, { WEB_DIST_DIR: 'other' }]) {
+    assert.throws(() => academicTarget({ ...app, ...change }, 'sgci_app'));
+  }
+});
 
 test('arranque remoto rechaza configuraciones locales, privilegios y secretos ajenos sin revelar valores', () => {
   const remoteEnv = { ...env, AUTH_PROXY_MODE: 'render-free' };

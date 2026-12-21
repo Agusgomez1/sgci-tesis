@@ -2,11 +2,12 @@ import type { Pool } from 'pg';
 import { authorize } from '../auth/identity.ts';
 import type { Principal } from '../auth/identity.ts';
 import { HttpError } from '../http/errors.ts';
+import { exactFields } from '../http/input.ts';
 import { BUSINESS_TIME_ZONE, validateDateRange } from '../shared/dates.ts';
 import { formatArs, parseArs } from '../shared/money.ts';
 
 export function summaryPeriod(query: Record<string, unknown>) {
-  if (Object.keys(query).sort().join(',') !== 'from,through') throw new HttpError('INVALID_INPUT');
+  exactFields(query, ['from', 'through']);
   try { validateDateRange(query.from, query.through); } catch { throw new HttpError('INVALID_INPUT'); }
   return { from: query.from as string, through: query.through as string };
 }

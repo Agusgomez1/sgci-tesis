@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { authorize } from '../auth/identity.ts';
 import type { Principal } from '../auth/identity.ts';
 import { HttpError } from '../http/errors.ts';
+import { exactFields, uuid as productId } from '../http/input.ts';
 import { formatArs, parseArs } from '../shared/money.ts';
 import { barcodeValue, barcodeVersion } from './barcode.ts';
 import { productSearch, productSearchCursor } from './search.ts';
@@ -15,22 +16,11 @@ interface Product {
   barcode: string | null; barcodeVersion: string;
 }
 
-function exactFields(value: unknown, keys: string[], optional: string[] = []): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      keys.some(key => !Object.hasOwn(value, key)) ||
-      Object.keys(value).some(key => !keys.includes(key) && !optional.includes(key))) throw new HttpError('INVALID_INPUT');
-  return value as Record<string, unknown>;
-}
+export { productId };
 function text(value: unknown, max: number, multiline = false): string {
   if (typeof value !== 'string' || [...value.trim()].length > max || value.includes('\0') ||
       (!multiline && (!value.trim() || /[\r\n]/.test(value)))) throw new HttpError('INVALID_INPUT');
   return value.trim();
-}
-export function productId(value: unknown): string {
-  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
-    throw new HttpError('INVALID_INPUT');
-  }
-  return value;
 }
 function details(body: unknown, editing = false) {
   const input = exactFields(body, ['code', 'name', 'description', 'price', 'minimumStock'],
@@ -129,7 +119,8 @@ export class ProductService {
     // Literal substring, not SQL wildcards. UUID order survives editable names/codes.
     const { rows } = await this.pool.query<Product>(`SELECT ${columns} FROM sgci.products
       WHERE active AND ($1::uuid IS NULL OR id > $1)
-        AND (strpos(lower(name),lower($2)) > 0 OR strpos(lower(code),lower($2)) > 0)
+        AND (strpos(lower(name),lower($2)) > 0 OR strpos(lower(code),lower($2)) > 0
+          OR strpos(lower(barcode),lower($2)) > 0 OR strpos(lower(description),lower($2)) > 0)
       ORDER BY id LIMIT 101`, [after, term]);
     const products = rows.slice(0, 100).map(present);
     return { products, query: term, next: rows.length > 100 ? productSearchCursor(term, products.at(-1)!.id) : null };
@@ -166,6 +157,7 @@ export class ProductService {
     // Query all matches before checking activity; never silently pick an ambiguous row.
     const { rows } = await this.pool.query<Product>(`SELECT ${columns} FROM sgci.products WHERE barcode=$1 LIMIT 2`, [barcode]);
     if (rows.length > 1) throw new HttpError('PRODUCT_BARCODE_AMBIGUOUS');
+    if (rows[0] && !rows[0].active && principal.role === 'ADMINISTRADOR') throw new HttpError('PRODUCT_BARCODE_INACTIVE');
     if (!rows[0]?.active) throw new HttpError('PRODUCT_BARCODE_UNAVAILABLE');
     return present(rows[0]);
   }

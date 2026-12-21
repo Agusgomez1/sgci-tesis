@@ -22,6 +22,9 @@ export function createStockRoutes(auth: AuthService): Router {
   router.post('/stock/adjustments/:id/confirm', async (req, res) => {
     res.json({ review: await service.confirm(res.locals.principal as Principal, req.params.id, req.body) });
   });
+  router.get('/stock/movements', async (req, res) => {
+    res.json(await service.globalHistory(res.locals.principal as Principal, req.query));
+  });
   router.get('/stock/products/:id/movements', async (req, res) => {
     res.json(await service.history(res.locals.principal as Principal, req.params.id, req.query));
   });

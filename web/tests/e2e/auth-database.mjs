@@ -25,7 +25,9 @@ try {
   if (action === 'prepare') {
     await applyMigrations(pool);
     // Disposable fixture reset only; product deletion remains forbidden in the application.
-    await pool.query('TRUNCATE sgci.external_adapter_state,sgci.external_command_attempts,sgci.external_poll_schedule,sgci.external_poll_accounts,sgci.external_incidents,sgci.external_checks,sgci.external_occupancy,sgci.external_dispatch,sgci.external_orders,sgci.expenses, sgci.refunds, sgci.payments, sgci.sale_lines, sgci.sale_revisions, sgci.sales, sgci.stock_movements, sgci.stock_adjustments, sgci.products');
+    const qrInstalled = (await pool.query("SELECT to_regclass('sgci.qr_campaign_orders') IS NOT NULL AS installed")).rows[0].installed;
+    const qrTables = qrInstalled ? 'sgci.qr_campaign_orders,sgci.qr_campaigns,' : '';
+    await pool.query('TRUNCATE '+qrTables+'sgci.external_incident_resolutions,sgci.external_refund_evidence,sgci.external_reconciliation,sgci.external_adapter_state,sgci.external_command_attempts,sgci.external_poll_schedule,sgci.external_poll_accounts,sgci.external_incidents,sgci.external_checks,sgci.external_occupancy,sgci.external_dispatch,sgci.external_orders,sgci.expenses, sgci.refunds, sgci.payments, sgci.sale_lines, sgci.sale_revisions, sgci.sales, sgci.stock_movements, sgci.stock_adjustments, sgci.products');
     await pool.query('DELETE FROM sgci.sessions');
     await pool.query('DELETE FROM sgci.login_limits');
     await pool.query('DELETE FROM sgci.users');
@@ -44,7 +46,7 @@ try {
     await pool.query(`GRANT SELECT ON sgci.stock_adjustments, sgci.stock_movements TO "${appUser}"`);
     await pool.query(`GRANT INSERT(id,product_id,responsible_id,product_code,product_name,username,display_name,previous_stock,expected_version,counted_stock,reason) ON sgci.stock_adjustments TO "${appUser}"`);
     await pool.query(`GRANT EXECUTE ON FUNCTION sgci.confirm_stock_adjustment(uuid,uuid) TO "${appUser}"`);
-    await pool.query(`GRANT SELECT ON sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments,sgci.refunds,sgci.external_orders,sgci.external_dispatch,sgci.external_occupancy,sgci.external_incidents,sgci.external_poll_schedule TO "${appUser}"`);
+    await pool.query(`GRANT SELECT ON sgci.sales,sgci.sale_revisions,sgci.sale_lines,sgci.payments,sgci.refunds,sgci.external_orders,sgci.external_checks,sgci.external_dispatch,sgci.external_occupancy,sgci.external_incidents,sgci.external_poll_schedule TO "${appUser}"`);
     await pool.query(`GRANT EXECUTE ON FUNCTION sgci.prepare_sale(uuid,uuid,uuid,jsonb),sgci.fix_sale_for_collection(uuid,uuid,uuid),
       sgci.start_cash_payment(uuid,uuid,uuid),sgci.receive_cash_payment(uuid,uuid,uuid,boolean),
       sgci.consolidate_cash_sale(uuid,uuid),sgci.record_cash_consolidation_failure(uuid,uuid,uuid),
@@ -52,7 +54,7 @@ try {
       sgci.record_refund(uuid,uuid,uuid,numeric,date,text,boolean,text,text),
       sgci.cancel_refunded_sale(uuid,uuid,uuid,uuid,uuid,boolean) TO "${appUser}"`);
     await pool.query(`GRANT SELECT ON sgci.expenses TO "${appUser}"`);
-    await pool.query(`GRANT EXECUTE ON FUNCTION sgci.record_expense(uuid,uuid,date,text,numeric),sgci.void_expense(uuid,uuid,boolean) TO "${appUser}"`);
+    await pool.query(`GRANT EXECUTE ON FUNCTION sgci.record_expense(uuid,uuid,date,text,numeric),sgci.record_expense(uuid,uuid,date,text,numeric,text),sgci.void_expense(uuid,uuid,boolean) TO "${appUser}"`);
     process.stdout.write(JSON.stringify({ password }));
   } else if (action === 'external-payments') {
     const { seedExternalSales } = await import('../../../backend/tests/fixtures/external-sales.mjs');

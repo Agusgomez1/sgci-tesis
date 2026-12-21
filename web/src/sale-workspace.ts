@@ -25,7 +25,7 @@ export class SaleWorkspace {
     const observe = () => {
       const state = store.getSnapshot();
       if (state.kind === 'authenticated') {
-        const identity = `${state.user.userId}/${state.user.expiresAt}`;
+        const identity = `${state.user.userId}/${state.user.role}/${state.user.expiresAt}`;
         if (identity !== this.identity) this.clear();
         this.identity = identity;
       } else {

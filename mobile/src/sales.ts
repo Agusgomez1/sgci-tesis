@@ -1,12 +1,15 @@
+import {validAssistedFlag,type AssistedFlag} from '../../backend/src/shared/assisted-fiscal.ts';
 import { validPaymentMetadata, validRefundEvidence } from '../../backend/src/shared/payments.ts';
 import type { PaymentMetadata, PaymentMethod } from '../../backend/src/shared/payments.ts';
+import { validFiscalHistory } from '../../backend/src/shared/fiscal-history.ts';
+import type { FiscalHistory } from '../../backend/src/shared/fiscal-history.ts';
 export type SaleState = 'PENDIENTE' | 'CONFIRMADA' | 'CANCELADA' | 'ANULADA';
 interface Identity { id: string; username: string; displayName: string }
 type Blocker = 'PRODUCT_INACTIVE' | 'INSUFFICIENT_STOCK' | 'CONSOLIDATION_FAILED' | null;
 export interface SaleSummary {
   id: string; responsible: Identity; state: SaleState; currency: 'ARS'; total: string;
   createdAt: string; reviewedAt: string; revisionId: string; fixedAt: string | null; confirmedAt: string | null;
-  fiscalObligation: 'PENDIENTE' | null; invoice: null;
+  fiscalObligation: 'PENDIENTE' | null; invoice: null; fiscalSimulation?: FiscalHistory; assistedFiscal?: AssistedFlag;
   consolidation: { requiresAdministrator: boolean; reason: Blocker; blockedAt: string | null };
   payment: (PaymentMetadata & { id: string; state: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO' | 'CANCELADO'; amount: string;
     currency: 'ARS'; createdAt: string; receivedAt: string | null; responsible: Identity }) | null;
@@ -38,16 +41,19 @@ export function validFilter(filter: SaleFilter): boolean {
     Number.isFinite(Date.parse(value + 'T00:00:00.000Z')) && new Date(value + 'T00:00:00.000Z').toISOString().slice(0, 10) === value;
   return date(filter.from) && date(filter.through) && filter.from <= filter.through && ['', 'PENDIENTE', 'CONFIRMADA', 'CANCELADA', 'ANULADA'].includes(filter.state);
 }
+const calendar = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' });
+const saleDate = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23' });
+const readTime = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 export function registrationDay(value = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(value);
+  const parts = calendar.formatToParts(value);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(p => p.type === type)!.value;
   return `${part('year').padStart(4, '0')}-${part('month')}-${part('day')}`;
 }
 export function displaySaleDate(value: string): string {
-  return new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23' }).format(new Date(value));
+  return saleDate.format(new Date(value));
 }
 export function displayReadTime(value = new Date()): string {
-  return new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(value);
+  return readTime.format(value);
 }
 const validRefundDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) &&
   !v.startsWith('0000-') && Number.isFinite(Date.parse(v + 'T00:00:00.000Z')) && new Date(v + 'T00:00:00.000Z').toISOString().slice(0, 10) === v;
@@ -57,7 +63,7 @@ export function parseSaleSummary(value: unknown): SaleSummary | null {
   if (!uuid(s.id) || !identity(s.responsible) || !['PENDIENTE', 'CONFIRMADA', 'CANCELADA', 'ANULADA'].includes(s.state ?? '') ||
       s.currency !== 'ARS' || !money(s.total) || !uuid(s.revisionId) || !instant(s.createdAt) || !instant(s.reviewedAt) ||
       !(s.fixedAt === null || instant(s.fixedAt)) || !(s.confirmedAt === null || instant(s.confirmedAt)) ||
-      !(s.fiscalObligation === null || s.fiscalObligation === 'PENDIENTE') || s.invoice !== null ||
+      !(s.fiscalObligation === null || s.fiscalObligation === 'PENDIENTE') || s.invoice !== null || (s.assistedFiscal !== undefined && (!validAssistedFlag(s.assistedFiscal) || s.fiscalSimulation !== undefined)) || (s.fiscalSimulation !== undefined && !validFiscalHistory(s.fiscalSimulation)) ||
       s.actions?.cancel !== false || s.actions?.confirm !== false || s.actions?.recordRefund !== false || s.actions?.cancelRefunded !== false) return null;
   const c = s.consolidation;
   if (!c || typeof c.requiresAdministrator !== 'boolean' || !blocker(c.reason, c.blockedAt) || c.requiresAdministrator !== (c.reason !== null)) return null;
@@ -77,7 +83,7 @@ export function parseSaleSummary(value: unknown): SaleSummary | null {
   const r = s.resolution;
   if (r !== null && (!r || !['CANCELACION', 'CONFIRMACION'].includes(r.kind) || !instant(r.at) || !identity(r.responsible) ||
       typeof r.noCashReceived !== 'boolean' || !blocker(r.previousBlocker, r.previousBlockedAt) ||
-      (r.kind === 'CANCELACION' ? s.state !== 'CANCELADA' || (r.noCashReceived ? r.refundId !== null : !uuid(r.refundId) || r.refundId !== refund?.id) : s.state !== 'CONFIRMADA' || r.noCashReceived || r.refundId !== null))) return null;
+      (r.kind === 'CANCELACION' ? s.state !== 'CANCELADA' || (r.noCashReceived ? r.refundId !== null : !uuid(r.refundId) || r.refundId !== refund?.id) : !['CONFIRMADA','ANULADA'].includes(s.state!) || r.noCashReceived || r.refundId !== null))) return null;
   if (s.state === 'CANCELADA' && (r?.kind !== 'CANCELACION' || s.confirmedAt !== null || s.fiscalObligation !== null ||
       (r?.refundId ? p?.state !== 'APROBADO' : p !== null && !['RECHAZADO', 'CANCELADO'].includes(p.state)))) return null;
   return s as SaleSummary;

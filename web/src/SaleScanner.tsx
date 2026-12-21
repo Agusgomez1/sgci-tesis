@@ -22,6 +22,6 @@ export function SaleScanner({ draft, busy, codeInput }: { draft: SaleDraft; busy
         if (busy || editing || barcode === '') return;
         draft.setBarcode(''); void draft.scan(barcode);
       }} />
-    <p id="sale-barcode-help">Leé o escribí el código y presioná Enter. Cada lectura agrega una unidad.</p>
+    <p id="sale-barcode-help">Lector o teclado · Enter agrega una unidad.</p>
   </div>;
 }

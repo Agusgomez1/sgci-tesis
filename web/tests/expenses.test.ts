@@ -9,6 +9,17 @@ const actor = { id, username: 'admin', displayName: 'Administrador' };
 const expense = { id, spentOn: '2024-02-29', concept: 'Gasto de prueba', amount: '9007199254740993.01', currency: 'ARS',
   state: 'VIGENTE', registeredAt: '2026-11-13T12:00:00.000Z', responsible: actor, void: null };
 
+test('B2 normaliza la observación opcional y valida el detalle', () => {
+  for (const notes of ['a','💡'.repeat(500)]) {
+    assert.equal(expenseInput({...expense,observations:notes})?.observations,notes);
+    assert.equal(parseExpense({...expense,observations:notes})?.observations,notes);
+  }
+  assert.equal(expenseInput({...expense,observations:' '})?.observations,undefined);
+  assert.equal(parseExpense({...expense,observations:null})?.observations,null);
+  assert.equal(expenseInput({...expense,observations:'a'.repeat(501)}),null);
+  assert.equal(parseExpense({...expense,observations:1}),null);
+});
+
 test('gastos conserva importe exacto, fecha sin zona e identidad histórica, incluida la baja', () => {
   assert.deepEqual(parseExpense({ ...expense, secret: 'not retained' }), expense);
   assert.equal(displayPrice(expense.amount), 'ARS 9.007.199.254.740.993,01');

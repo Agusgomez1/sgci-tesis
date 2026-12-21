@@ -87,3 +87,59 @@ test('cambio de vista y desmontaje descartan respuestas tardías', async () => {
   const third = store.load(); store.dispose(); pending[2]!({ kind: 'page', ...page }); await third;
   assert.equal(store.getSnapshot().kind, 'loading');
 });
+
+test('catálogo y bajo stock recorren 128 coincidencias por consulta, incluidas las posteriores a la fila 100', async () => {
+  const products = Array.from({ length: 128 }, (_, i) => ({ ...product, id: product.id.slice(0, -4) + String(i).padStart(4, '0') }));
+  const term = 'Café 000001 & %_+';
+  const cursor = (offset: number) => '_'.repeat(600) + '-' + offset;
+  for (const kind of ['catalog', 'low'] as const) {
+    const seen: string[] = [];
+    const api = createProductsApi('https://example.invalid/api', async (url, options) => {
+      const { pathname, searchParams } = new URL(String(url));
+      assert.equal(options?.method, 'GET');
+      assert.equal(pathname, kind === 'low' ? '/api/products/low-stock' : '/api/products');
+      assert.equal(searchParams.get('q'), term);
+      assert.equal(searchParams.get('limit'), '25');
+      const offset = seen.length;
+      assert.equal(searchParams.get('after'), offset ? cursor(offset) : null);
+      return Response.json({ products: products.slice(offset, offset + 25), limit: 25, total: '128', offset: String(offset),
+        query: term, next: offset < 125 ? cursor(offset + 25) : null });
+    });
+    let after: string | null = null;
+    for (let i = 0; i < 6; i++) {
+      const result: ProductsResult = await api('local', { kind, after, q: ' ' + term + ' ' }, kind === 'low' ? 'ADMINISTRADOR' : 'CAJERO');
+      assert.equal(result.kind, 'page');
+      assert.equal(result.meta?.total, '128');
+      seen.push(...result.products.map(row => row.id));
+      after = result.next;
+    }
+    assert.equal(after, null);
+    assert.deepEqual(seen, products.map(row => row.id));
+  }
+});
+
+test('la tabla rechaza metadatos incompatibles y no envía términos, cursores ni permisos inválidos', async () => {
+  const table = { ...page, query: '000001', limit: 25, total: '1', offset: '0' };
+  const query = { ...catalog, q: '000001' };
+  for (const changes of [{ limit: 100 }, { total: '2' }, { offset: '1' }, { query: '1' }, { total: '01' }, { offset: 0 },
+    { next: 'a'.repeat(2049) }, { next: 'a' }, { total: '9223372036854775808' }]) {
+    assert.equal(parseProducts({ ...table, ...changes }, query, 'CAJERO').kind, 'invalid');
+  }
+  let sent = 0;
+  const api = createProductsApi('https://example.invalid/api', async () => { sent++; return Response.json(table); });
+  for (const changes of [{ q: 'a'.repeat(121) }, { q: 'a\nb' }, { after: '../' }, { after: 'A'.repeat(2049) }]) {
+    assert.equal((await api('local', { ...query, ...changes }, 'CAJERO')).kind, 'invalid');
+  }
+  assert.equal((await api('local', { ...query, kind: 'low' }, 'CAJERO')).kind, 'invalid');
+  assert.equal(sent, 0);
+});
+
+test('editar durante una consulta invalida la respuesta anterior incluso antes de lanzar la nueva', async () => {
+  let resolve!: (value: ProductsResult) => void;
+  const store = new ProductsStore(() => new Promise(done => { resolve = done; }));
+  const pending = store.load({ ...catalog, q: 'c' });
+  store.clear();
+  resolve({ kind: 'page', ...page });
+  await pending;
+  assert.equal(store.getSnapshot().kind, 'idle');
+});

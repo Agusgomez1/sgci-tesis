@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 
 const query=(page:Page)=>page.getByLabel('Buscar en esta tabla',{exact:true});
 const size=(page:Page)=>page.getByLabel('Registros por página',{exact:true});
 async function login(page:Page,password:string) {
-  await page.goto('/#/gastos');await page.getByLabel('Usuario',{exact:true}).fill('e2e.admin');
-  await page.getByLabel('Contraseña',{exact:true}).fill(password);await page.getByRole('button',{name:'Ingresar',exact:true}).click();
+  await page.goto('/#/gastos');
+  await submitLogin(page, 'e2e.admin', password);
   await expect(page.getByRole('heading',{name:'Gastos',exact:true})).toBeVisible();
 }
 async function period(page:Page) {
@@ -66,7 +66,7 @@ test('T82 respuesta demorada no reemplaza filtros nuevos; error se recupera sin 
   release();await page.unrouteAll({behavior:'wait'});await expect(page.locator('tbody')).not.toContainText('Café');
   await page.route('**/api/expenses?*',route=>route.abort('failed'));await query(page).fill('cafe');
   await expect(page.getByRole('alert')).toContainText('No pudimos actualizar los gastos');await expect(page.locator('tbody tr')).toHaveCount(0);
-  await page.unrouteAll();await page.getByRole('button',{name:'Consultar gastos',exact:true}).click();
+  await page.unrouteAll();await page.getByRole('button',{name:'Reintentar',exact:true}).click();
   await expect(page.getByText('Mostrando 1–25 de 250 resultados',{exact:true})).toBeVisible();
   await query(page).fill('x'.repeat(121));await expect(page.getByRole('alert')).toContainText('Usá hasta 120 caracteres');await expect(page.locator('tbody tr')).toHaveCount(0);
 });

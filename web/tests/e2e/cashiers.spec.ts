@@ -1,12 +1,10 @@
 import type { Page } from '@playwright/test';
-import { test, expect } from './fixtures.ts';
+import { test, expect, submitLogin } from './fixtures.ts';
 
 async function login(page: Page, password: string, username = 'e2e.admin') {
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Ingresar', exact: true })).toBeEnabled();
-  await page.getByLabel('Usuario', { exact: true }).fill(username);
-  await page.getByLabel('Contraseña', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await submitLogin(page, username, password);
   await expect(page.getByRole('button', { name: 'Cerrar sesión', exact: true })).toBeVisible();
 }
 async function create(page: Page, password: string, username = 'caja.nueva') {
@@ -46,7 +44,7 @@ test('alta, consulta, edición, cancelación de baja y desactivación/activació
   await expect(row.getByText('Habilitado', { exact: true })).toBeVisible();
 });
 
-test('restablecer contraseña desde Web revoca sesiones Web y Mobile reales', async ({ page, browser, request, credentials }, info) => {
+test('restablecer contraseña desde Web revoca sesiones Web y Mobile reales', { tag: '@ci' }, async ({ page, browser, request, credentials }, info) => {
   const cashierContext = await browser.newContext();
   try {
     const cashierPage = await cashierContext.newPage();

@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 const productId = '00000000-0000-0000-0000-000000000001';
 const headers = { Origin: 'http://127.0.0.1:5179' };
 async function login(page: Page, password: string, username = 'e2e.admin') {
-  await page.goto('/#/ventas/historial'); await page.getByLabel('Usuario', { exact: true }).fill(username);
-  await page.getByLabel('Contraseña', { exact: true }).fill(password); await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await page.goto('/#/ventas/historial');
+  await submitLogin(page, username, password);
   await expect(page.getByRole('button', { name: 'Consultar ventas', exact: true })).toBeEnabled();
 }
 async function create(page: Page) {
@@ -17,15 +17,19 @@ test.beforeEach(async ({ backend }) => { void backend; });
 for (const username of ['e2e.admin','e2e.cajero']) test(`T69 tamaños, últimas páginas y filtros por teclado: ${username}`, async ({ page, credentials }) => {
   authData('products'); authData('sales-pages'); await login(page, credentials.password, username);
   await count(page,'1–100 de 101');
+  const routes = () => page.locator('tbody a').evaluateAll(links => links.map(link => link.getAttribute('href') ?? ''));
+  await expect(page.locator('tbody a').first()).toHaveText('Ver venta');
   for (const size of [10,25,50,100]) {
     const sizeInput = page.getByLabel('Registros por página'); await sizeInput.focus();
     await page.keyboard.press('Home'); for (let i=0;i<[10,25,50,100].indexOf(size);i++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
     await count(page,`1–${size} de 101`); expect(await page.locator('tbody tr').count()).toBe(size);
-    const ids = await page.locator('tbody a').allTextContents();
+    const ids = await routes();
     for (let start=size+1;start<=101;start+=size) {
       await page.getByRole('button',{name:'Siguiente página',exact:true}).press('Enter');
-      await count(page,`${start}–${Math.min(start+size-1,101)} de 101`); ids.push(...await page.locator('tbody a').allTextContents());
+      await count(page,`${start}–${Math.min(start+size-1,101)} de 101`); ids.push(...await routes());
     }
+    expect(ids).toHaveLength(101);
+    expect(ids.every(href => /^#\/ventas\/[0-9a-f-]{36}$/i.test(href))).toBe(true);
     expect(new Set(ids).size).toBe(101); await expect(page.getByRole('button',{name:'Siguiente página',exact:true})).toBeDisabled();
   }
   await page.getByLabel('Estado',{exact:true}).selectOption('CONFIRMADA'); await page.getByRole('button',{name:'Consultar ventas'}).press('Enter');

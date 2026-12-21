@@ -3,16 +3,21 @@ import type { SessionStore } from './session.ts';
 import { initialTableCriteria, tableCriteriaMemory, tableRange, validTableText } from './table-criteria.ts';
 import type { TableCriteria, TableMetadata } from './table-criteria.ts';
 
+export function useSearchPending(text: string) {
+  const [settled, setSettled] = useState(text);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(text), 150);
+    return () => clearTimeout(timer);
+  }, [text]);
+  return settled !== text;
+}
+
 export function useTableCriteria(store: SessionStore, key: string, initial = initialTableCriteria) {
   const memory = tableCriteriaMemory(store);
   const [criteria, update] = useState(() => memory.get(key, initial()));
-  const [settled, setSettled] = useState(criteria.q);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(criteria.q), 150);
-    return () => clearTimeout(timer);
-  }, [criteria.q]);
+  const waiting = useSearchPending(criteria.q);
   const setCriteria = (next: TableCriteria) => { memory.set(key, next); update(next); };
-  return { criteria, setCriteria, waiting: settled !== criteria.q, valid: validTableText(criteria.q) };
+  return { criteria, setCriteria, waiting, valid: validTableText(criteria.q) };
 }
 export function TableControls({ criteria, change, help }: {
   criteria: TableCriteria; change: (value: TableCriteria) => void; help: string;

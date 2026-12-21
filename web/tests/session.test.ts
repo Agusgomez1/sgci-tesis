@@ -96,3 +96,49 @@ test('límite local oculta datos sin polling que renueve la inactividad', async 
   assert.equal(store.getSnapshot().kind, 'uncertain');
   assert.equal(calls, 1);
 });
+
+test('el cambio rápido de pestaña conserva el plazo y descarta una lectura anterior', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const api = apiWith(authenticated);
+  const reads: Array<(value: SessionResult) => void> = [];
+  const store = new SessionStore(api);
+  t.after(store.dispose);
+  await store.verify();
+  api.verify = () => new Promise(resolve => reads.push(resolve));
+  t.mock.timers.tick(29 * 60_000);
+  store.refresh();
+  store.refresh();
+  assert.equal(reads.length, 1);
+  store.onHidden();
+  store.onVisible();
+  store.refresh();
+  assert.equal(reads.length, 2);
+  reads[0]!({ kind: 'http-error', status: 401 });
+  await Promise.resolve();
+  assert.deepEqual(store.getSnapshot(), { kind: 'authenticated', user, verifying: true });
+  t.mock.timers.tick(60_000);
+  reads[1]!(authenticated);
+  await Promise.resolve();
+  assert.equal(store.getSnapshot().kind, 'uncertain');
+});
+
+test('borradores en memoria sólo para la misma sesión, usuario y rol', async () => {
+  for (const change of [{ userId: 'otro' }, { role: 'ADMINISTRADOR' as const }, { expiresAt: new Date(Date.now() + 100000).toISOString() }]) {
+    let current = user;
+    const store: SessionStore = new SessionStore({ ...apiWith(authenticated), verify: async () => ({ kind: 'authenticated', user: current }) });
+    try {
+      await store.verify();
+      store.drafts.set('sample', 'propuesta');
+      store.suspend();
+      await store.verify();
+      assert.equal(store.drafts.get('sample'), 'propuesta');
+      current = { ...user, ...change };
+      await store.verify();
+      assert.equal(store.drafts.size, 0);
+      store.drafts.set('sample', 'otro');
+      store.suspend('Acceso denegado');
+      await store.verify();
+      assert.equal(store.drafts.size, 0);
+    } finally { store.dispose(); }
+  }
+});

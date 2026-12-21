@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { withTransaction } from './transaction.ts';
 
 const defaultDirectory = new URL('../../migrations/', import.meta.url);
@@ -38,22 +38,34 @@ export async function applyMigrations(pool: Pool, directory = defaultDirectory):
       checksum text NOT NULL,
       applied_at timestamptz(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`);
-    const { rows } = await client.query<AppliedMigration>(
-      'SELECT name, checksum FROM sgci.schema_migrations ORDER BY name',
-    );
-    checkHistory(migrations, rows);
-    const pending = migrations.slice(rows.length);
-    for (const migration of pending) {
-      await client.query(migration.sql);
-      await client.query('INSERT INTO sgci.schema_migrations (name, checksum) VALUES ($1, $2)',
-        [migration.name, migration.checksum]);
-    }
-    return pending.map(migration => migration.name);
+    return applyPending(client, migrations);
   });
 }
 
+/** Existing installation only. The caller holds the migration lock and commits the grant with the DDL. */
+export async function applySingleMigration(client: PoolClient, name: string) {
+  return applyPending(client, await readMigrations(defaultDirectory), name);
+}
+
+async function applyPending(client: PoolClient, migrations: Migration[], only?: string) {
+  const { rows } = await client.query<AppliedMigration>(
+    'SELECT name, checksum FROM sgci.schema_migrations ORDER BY name',
+  );
+  checkHistory(migrations, rows);
+  const pending = migrations.slice(rows.length);
+  if (only && (migrations.at(-1)?.name !== only || pending.length > 1)) {
+    throw new Error('La actualización no corresponde al corte autorizado.');
+  }
+  for (const migration of pending) {
+    await client.query(migration.sql);
+    await client.query('INSERT INTO sgci.schema_migrations (name, checksum) VALUES ($1, $2)',
+      [migration.name, migration.checksum]);
+  }
+  return pending.map(migration => migration.name);
+}
+
 /** Read only: the HTTP process never runs DDL or applies migrations automatically. */
-export async function verifyMigrations(pool: Pool): Promise<void> {
+export async function verifyMigrations(pool: Pool | PoolClient): Promise<void> {
   const migrations = await readMigrations(defaultDirectory);
   const { rows } = await pool.query<AppliedMigration>(
     'SELECT name, checksum FROM sgci.schema_migrations ORDER BY name',

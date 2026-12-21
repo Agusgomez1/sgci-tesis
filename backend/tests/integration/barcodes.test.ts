@@ -60,7 +60,7 @@ test('códigos de barras con HTTP real, PostgreSQL y permisos mínimos', { timeo
 
   await t.test('migración desde 0013 conserva catálogo, sesión, venta, pago y movimientos; repetir no altera datos', async () => {
     const before = (await owner.query('SELECT * FROM sgci.products WHERE id=$1', [legacy])).rows[0];
-    assert.deepEqual(await applyMigrations(owner), ['0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql', '0023_qr_presentation.sql', '0024_point_cancel_response.sql', '0025_expense_observations.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.deepEqual((await owner.query('SELECT * FROM sgci.products WHERE id=$1', [legacy])).rows[0],
       { ...before, barcode: null, barcode_version: '0' });
@@ -148,7 +148,8 @@ test('códigos de barras con HTTP real, PostgreSQL y permisos mínimos', { timeo
       await error(await edit(q, 'OCUPADO'), 409, 'PRODUCT_BARCODE_TAKEN');
       assert.deepEqual(await get(q.id),q);
     }
-    for (const identity of credentials.slice(0,2)) await error(await lookup('OCUPADO', identity), 404, 'PRODUCT_BARCODE_UNAVAILABLE');
+    await error(await lookup('OCUPADO', admin), 404, 'PRODUCT_BARCODE_INACTIVE');
+    for (const code of ['OCUPADO', 'INEXISTENTE']) await error(await lookup(code, credentials[1]!), 404, 'PRODUCT_BARCODE_UNAVAILABLE');
     const a = await create(); const b = await create();
     const responses = await Promise.all([edit(a,'CARRERA'), edit(b,'CARRERA')]);
     assert.deepEqual(responses.map(r => r.status).sort(), [200,409]);

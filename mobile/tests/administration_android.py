@@ -11,27 +11,11 @@ import urllib.error
 import urllib.request
 import uuid
 import android as a
-
-
-def request(path, token=None, data=None, cookie=None):
-    headers = {'Content-Type': 'application/json', 'Origin': 'http://127.0.0.1:5173'}
-    if token:
-        headers['Authorization'] = 'Bearer ' + token
-    if cookie:
-        headers['Cookie'] = cookie
-    req = urllib.request.Request('http://127.0.0.1:3188/api/' + path,
-                                 data=None if data is None else json.dumps(data).encode(), headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=20) as response:
-            return response.status, json.loads(response.read() or b'{}'), response.headers.get('Set-Cookie', '').split(';')[0]
-    except urllib.error.HTTPError as error:
-        return error.code, {}, ''
+from android import request
 
 
 def fixture(action):
-    result = subprocess.run(['node', '--env-file=.env.test', 'tests/administration-database.mjs', action], cwd=a.ROOT, capture_output=True, timeout=40)
-    assert result.returncode == 0, 'Falló el fixture administrativo.'
-    return json.loads(result.stdout) if result.stdout.strip() else None
+    return a.fixture(action, 'administration-database.mjs')
 
 
 def seek(label, up=False, button=False):
@@ -57,7 +41,10 @@ def read(label):
 
 
 def dates(start, end):
-    seek('Desde (AAAA-MM-DD)', up=True)
+    seek('list-filters', up=True)
+    if a.find('admin-from') is None:
+        tap('list-filters')
+    seek('Desde (AAAA-MM-DD)')
     a.fill('admin-from', start)
     a.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     seek('Hasta (AAAA-MM-DD)')
@@ -74,26 +61,7 @@ def web(action, expense_id=None, start=None, end=None):
     return json.loads(result.stdout)
 
 
-class FaultProxy(a.Proxy):
-    protocol_version = 'HTTP/1.1'
-
-    def handle_request(self):
-        if self.path.startswith(('/api/expenses', '/api/summary')) and a.mode in ('invalid', 'forbidden', 'unavailable'):
-            status = {'invalid': 200, 'forbidden': 403, 'unavailable': 503}[a.mode]
-            data = b'{invalid' if a.mode == 'invalid' else b'{}'
-            a.transport.append({'path': self.path, 'injected_status': status})
-            self.send_response(status)
-            self.send_header('Content-Type', 'application/json')
-            self.send_header('Content-Length', str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-        else:
-            super().handle_request()
-    do_GET = handle_request
-
-
-server = a.ThreadingHTTPServer(('127.0.0.1', 3189), FaultProxy)
-threading.Thread(target=server.serve_forever, daemon=True).start()
+server = a.start_fault_proxy(('/api/expenses', '/api/summary'))
 try:
     password = a.fixture('prepare')['password']
     a.fixture('products')
@@ -124,6 +92,7 @@ try:
     read('Insumos compartidos')
     seek('ARS 0,30')
     seek('Responsable: Administrador de prueba (mobile.admin)')
+    seek('Observaciones: Sin observaciones')
     a.screenshot('administration-expense')
     assert fixture('commercial') == before
     a.record('Alta realizada en la UI Web se consulta en Android con importe, estado y responsable idénticos')
@@ -203,6 +172,7 @@ try:
 
     tap('Volver a mi cuenta', up=True)
     tap('Consultar gastos')
+    tap('list-filters', up=True)
     tap('Bajas')
     tap('Aplicar filtros')
     read('Ver gasto ' + expense_id)
@@ -216,26 +186,36 @@ try:
     seek('Baja realizada por: Administrador de prueba (mobile.admin)')
     a.screenshot('administration-void-history')
     tap('Volver al listado', up=True)
+    tap('list-filters', up=True)
     tap('Vigentes')
     tap('Aplicar filtros')
     read('No hay gastos para el período')
     a.record('Filtro vigente/baja, detalle y responsables históricos conservan el gasto original tras la baja y una nueva lectura')
 
     fixture('pages')
-    tap('Todos', up=True)
+    tap('list-filters', up=True)
+    tap('Todos')
     dates('2001-01-01', '2001-01-01')
     read('Página siguiente de gastos')
     status, first, _ = request('expenses?from=2001-01-01&through=2001-01-01', token)
     assert status == 200 and len(first['expenses']) == 100 and first['next']
     status, second, _ = request('expenses?from=2001-01-01&through=2001-01-01&after=' + first['next'], token)
     assert status == 200 and len(second['expenses']) == 1 and second['next'] is None
-    tap('Página siguiente de gastos')
-    read(second['expenses'][0]['concept'])
+    for offset in (26, 51, 76, 101):
+        tap('Página siguiente de gastos', up=True)
+        read(f'Mostrando {offset}–')
+    last_expense = second['expenses'][0]
+    read(last_expense['concept'])
+    tap('Ver gasto ' + last_expense['id'])
+    read(last_expense['concept'])
+    tap('Volver al listado', up=True)
+    read('Mostrando 101–')
+    seek(last_expense['concept'])
     assert a.find('Página siguiente de gastos', exact=True, button=True) is None
-    a.screenshot('administration-page-two')
+    a.screenshot('administration-page-five')
     tap('Primera página de gastos', up=True)
     read('Página siguiente de gastos')
-    a.record('101 gastos consultables en páginas de 100 y 1, sin limitar el historial ni perder filtros')
+    a.record('101 gastos consultables en cinco páginas de hasta 25, sin limitar el historial ni perder filtros')
 
     before = fixture('commercial')
     for username in ('mobile.admin', 'mobile.cajero'):

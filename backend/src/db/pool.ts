@@ -20,6 +20,6 @@ export function createDatabasePool(config: DatabaseConfig): Pool {
       },
     },
   });
-  pool.on('error', () => console.error('Conexión inactiva a PostgreSQL interrumpida.'));
+  pool.on('error', () => console.error(JSON.stringify({ event: 'database', result: 'idle_connection_lost' })));
   return pool;
 }

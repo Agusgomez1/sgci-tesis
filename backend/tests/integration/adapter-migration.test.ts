@@ -33,7 +33,7 @@ test('0020/0021 preserve historical external intent bytes, key, identity and occ
       FROM sgci.external_orders o JOIN sgci.external_dispatch d ON d.order_id=o.id JOIN sgci.payments p ON p.id=o.payment_id
       JOIN sgci.external_occupancy x ON x.order_id=o.id WHERE o.id=$1`,[order])).rows;
     const before=await snapshot();assert.equal(before.length,1);
-    assert.deepEqual(await applyMigrations(pool),['0020_local_adapter_commands.sql','0021_local_polling.sql','0022_local_reconciliation.sql']);
+    assert.deepEqual(await applyMigrations(pool),['0020_local_adapter_commands.sql','0021_local_polling.sql','0022_local_reconciliation.sql', '0023_qr_presentation.sql', '0024_point_cancel_response.sql', '0025_expense_observations.sql']);
     assert.deepEqual(await snapshot(),before);assert.deepEqual(await applyMigrations(pool),[]);
     const tracking=(await pool.query('SELECT * FROM sgci.external_reconciliation WHERE order_id=$1',[order])).rows[0];
     assert.equal(tracking.first_check_id,historical);assert.equal(tracking.started_at.getTime(),checkedAt.getTime());

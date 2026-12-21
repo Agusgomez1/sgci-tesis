@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 
 const contexts = [
   { route: '/#/productos', path: '/api/products', total: 125, overall: 326, kind: 'catalog' },
@@ -9,8 +9,8 @@ const contexts = [
 const query = (page: Page) => page.getByLabel('Buscar en esta tabla', { exact: true });
 const size = (page: Page) => page.getByLabel('Registros por página', { exact: true });
 async function login(page: Page, password: string, route: string, username='e2e.admin') {
-  await page.goto(route); await page.getByLabel('Usuario',{exact:true}).fill(username);
-  await page.getByLabel('Contraseña',{exact:true}).fill(password); await page.getByRole('button',{name:'Ingresar',exact:true}).click();
+  await page.goto(route);
+  await submitLogin(page, username, password);
   await expect(query(page)).toBeVisible();
 }
 test.beforeEach(async({backend})=>{void backend; authData('products-tables');});

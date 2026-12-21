@@ -34,4 +34,5 @@ GRANT EXECUTE ON FUNCTION sgci.record_refund(uuid, uuid, uuid, numeric, date, te
 GRANT EXECUTE ON FUNCTION sgci.cancel_refunded_sale(uuid, uuid, uuid, uuid, uuid, boolean) TO :"app_role";
 GRANT SELECT ON sgci.expenses TO :"app_role";
 GRANT EXECUTE ON FUNCTION sgci.record_expense(uuid, uuid, date, text, numeric) TO :"app_role";
+GRANT EXECUTE ON FUNCTION sgci.record_expense(uuid, uuid, date, text, numeric, text) TO :"app_role";
 GRANT EXECUTE ON FUNCTION sgci.void_expense(uuid, uuid, boolean) TO :"app_role";

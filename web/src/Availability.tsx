@@ -40,8 +40,7 @@ export function Availability() {
   const busy = state.kind === 'loading';
   const success = state.kind === 'available';
   return <>
-    <div className="page-heading"><p className="eyebrow">Conexión</p><h1>Estado del servicio</h1>
-      <p>Comprobá si SGCI puede comunicarse con el servicio compartido.</p></div>
+    <div className="page-heading"><p className="eyebrow">Conexión</p><h1>Estado del servicio</h1></div>
     <section className="status-panel" aria-labelledby="status-heading">
       <div className={`status-symbol ${success ? 'success' : busy ? 'loading' : 'warning'}`} aria-hidden="true">
         {success ? '✓' : busy ? '↻' : '!'}
@@ -57,6 +56,5 @@ export function Availability() {
         dateStyle: 'short', timeStyle: 'medium', timeZone: 'America/Argentina/Buenos_Aires',
       }).format(checkedAt)}` : 'Todavía no hay una consulta finalizada.'}</p>
     </section>
-    <aside className="note"><strong>Qué indica este estado</strong><p>Informa el resultado de la última consulta al servicio. No confirma la disponibilidad de pagos, facturación ni otras funciones todavía pendientes.</p></aside>
   </>;
 }

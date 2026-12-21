@@ -1,12 +1,14 @@
+import { metadata, pageSize, validCursor, validSearch } from './list-search.ts';
+import type { TableMeta } from './list-search.ts';
 import type { User } from './api.ts';
 
 export interface Product {
   id: string; code: string; name: string; description: string;
   price: string; minimumStock: number; stock: number; active: boolean;
 }
-export type Query = { kind: 'catalog' | 'low'; after: string | null } | { kind: 'detail'; id: string };
+export type Query = { kind: 'catalog' | 'low'; after: string | null; q?: string } | { kind: 'detail'; id: string };
 export type ProductsResult =
-  | { kind: 'page'; products: Product[]; next: string | null }
+  | { kind: 'page'; products: Product[]; next: string | null; meta?: TableMeta }
   | { kind: 'product'; product: Product }
   | { kind: 'invalid' | 'unavailable' | 'discarded' }
   | { kind: 'http'; status: number };
@@ -31,10 +33,15 @@ export function parseProducts(value: unknown, query: Query, role: User['role']):
     return allowed(product) && product.id === query.id ? { kind: 'product', product } : { kind: 'invalid' };
   }
   const page = value as { products?: unknown; next?: unknown };
-  if (!Array.isArray(page.products) || page.products.length > 100 || (page.next !== null && (typeof page.next !== 'string' || !uuid.test(page.next)))) return { kind: 'invalid' };
+  if (!Array.isArray(page.products) || page.products.length > 100 || (page.next !== null && typeof page.next !== 'string')) return { kind: 'invalid' };
   const products = page.products.map(parseProduct);
-  if (!products.every(allowed) || products.some((p, i) => p.id <= (i ? products[i - 1]!.id : query.after ?? '')) ||
-      (page.next !== null && page.next !== products.at(-1)?.id)) return { kind: 'invalid' };
+  if (!products.every(allowed) || products.some((p, i) => i > 0 && p.id <= products[i - 1]!.id)) return { kind: 'invalid' };
+  if (query.q !== undefined) {
+    const meta = metadata(value, query.q, query.after, products.length);
+    return meta ? { kind: 'page', products, next: page.next, meta } : { kind: 'invalid' };
+  }
+  if ((query.after && products.length && products[0]!.id <= query.after) ||
+      (page.next !== null && (!products.length || page.next !== products.at(-1)?.id))) return { kind: 'invalid' };
   return { kind: 'page', products, next: page.next };
 }
 // Display the final ARS amount without converting exact decimal text to Number.
@@ -44,9 +51,24 @@ export function displayPrice(price: string): string {
 }
 export function createProductsApi(base: string, fetcher: typeof fetch = fetch, timeoutMs = 8000) {
   return async (token: string, query: Query, role: User['role']): Promise<ProductsResult> => {
-    const key = query.kind === 'detail' ? query.id : query.after;
-    if ((key !== null && !uuid.test(key)) || (query.kind === 'low' && role !== 'ADMINISTRADOR')) return { kind: 'invalid' };
-    const path = query.kind === 'detail' ? `/${query.id}` : `${query.kind === 'low' ? '/low-stock' : ''}${query.after ? `?after=${query.after}` : ''}`;
+    let path: string;
+    if (query.kind === 'detail') {
+      if (!uuid.test(query.id)) return { kind: 'invalid' };
+      path = '/' + query.id;
+    } else {
+      if (query.kind === 'low' && role !== 'ADMINISTRADOR') return { kind: 'invalid' };
+      const params = new URLSearchParams();
+      if (query.q !== undefined) {
+        if (!validSearch(query.q)) return { kind: 'invalid' };
+        params.set('q', query.q.trim());
+        params.set('limit', String(pageSize));
+      }
+      if (query.after !== null) {
+        if (!(query.q === undefined ? uuid.test(query.after) : validCursor(query.after))) return { kind: 'invalid' };
+        params.set('after', query.after);
+      }
+      path = (query.kind === 'low' ? '/low-stock' : '') + (params.toString() ? '?' + params : '');
+    }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -66,7 +88,7 @@ export function createProductsApi(base: string, fetcher: typeof fetch = fetch, t
 
 export type ProductsState = { query: Query } & (
   | { kind: 'loading' }
-  | { kind: 'error'; message: string }
+  | { kind: 'idle' } | { kind: 'error'; message: string }
   | { kind: 'ready'; data: Extract<ProductsResult, { kind: 'page' | 'product' }>; readAt: string }
 );
 export class ProductsStore {
@@ -78,6 +100,7 @@ export class ProductsStore {
   getSnapshot = () => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private set(state: ProductsState) { this.state = state; for (const listener of this.listeners) listener(); }
+  clear = () => { this.generation++; this.set({ kind: 'idle', query: this.state.query }); };
   load = async (query: Query = this.state.query) => {
     const generation = ++this.generation;
     this.set({ kind: 'loading', query }); // Never present a previous page/detail as the result of a new query.

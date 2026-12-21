@@ -62,7 +62,7 @@ test('gastos: HTTP, migración e integridad con PostgreSQL real', { timeout: 120
       ? { value: { barcode: null, barcode_version: 0, ...row.value } } : table === 'payments' ? { value: { provider: null, channel: null, instrument: null, ...row.value } } : table === 'sales' ? { value: { consolidation_validation: null, ...row.value } } : row))));
   const before = await commercialSnapshot();
   await t.test('migra desde 0011 conservando historia comercial y sin fabricar gastos', async () => {
-    assert.deepEqual(await applyMigrations(owner), ['0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql']);
+    assert.deepEqual(await applyMigrations(owner), ['0012_expenses.sql', '0013_summary_queries.sql', '0014_product_barcodes.sql', '0015_sale_validation.sql', '0016_external_payments.sql', '0017_external_resources.sql', '0018_external_evidence.sql', '0019_external_amount_precision.sql', '0020_local_adapter_commands.sql', '0021_local_polling.sql', '0022_local_reconciliation.sql', '0023_qr_presentation.sql', '0024_point_cancel_response.sql', '0025_expense_observations.sql']);
     assert.deepEqual(await applyMigrations(owner), []); await verifyMigrations(owner);
     assert.deepEqual(await commercialSnapshot(), before);
     assert.equal((await owner.query('SELECT count(*) FROM sgci.expenses')).rows[0].count, '0');
@@ -71,7 +71,7 @@ test('gastos: HTTP, migración e integridad con PostgreSQL real', { timeout: 120
   await owner.query(`GRANT SELECT ON sgci.users,sgci.expenses TO "${appUser}"`);
   await owner.query(`GRANT UPDATE(id) ON sgci.users TO "${appUser}"`);
   await owner.query(`GRANT SELECT,INSERT,UPDATE ON sgci.sessions,sgci.login_limits TO "${appUser}"`);
-  const functions = 'sgci.record_expense(uuid,uuid,date,text,numeric),sgci.void_expense(uuid,uuid,boolean)';
+  const functions = 'sgci.record_expense(uuid,uuid,date,text,numeric,text),sgci.record_expense(uuid,uuid,date,text,numeric),sgci.void_expense(uuid,uuid,boolean)';
   await owner.query(`GRANT EXECUTE ON FUNCTION ${functions} TO "${appUser}"`);
   const auth = new AuthService(pool, readAuthConfig({ NODE_ENV: 'test', AUTH_WEB_ORIGIN: origin }));
   const admin = await auth.login('admin.expenses', password, '192.0.2.1', 'WEB');
@@ -194,8 +194,13 @@ test('gastos: HTTP, migración e integridad con PostgreSQL real', { timeout: 120
     assert.deepEqual(await get(original.id), closed); assert.equal(await total('2003-01-01'), '0.00');
     const replacement = await create(body('2003-01-01','0.20'));
     assert.notEqual(replacement.id, original.id); assert.equal(await total('2003-01-01'), '0.20');
-    assert.deepEqual((await list('from=2003-01-01&through=2003-01-01&state=VIGENTE')).expenses, [replacement]);
-    assert.deepEqual((await list('from=2003-01-01&through=2003-01-01&state=BAJA')).expenses, [closed]);
+    const summary = (expense: Expense) => {
+      const { observations, ...row } = expense;
+      assert.equal(observations,null);
+      return row;
+    };
+    assert.deepEqual((await list('from=2003-01-01&through=2003-01-01&state=VIGENTE')).expenses, [summary(replacement)]);
+    assert.deepEqual((await list('from=2003-01-01&through=2003-01-01&state=BAJA')).expenses, [summary(closed)]);
     assert.equal((await list('from=2003-01-01&through=2003-01-01')).expenses.length, 2);
     assert.deepEqual(await cancel(original.id), closed);
   });
@@ -257,6 +262,44 @@ test('gastos: HTTP, migración e integridad con PostgreSQL real', { timeout: 120
     } finally { await client.query('ROLLBACK'); client.release(); }
     assert.deepEqual(await get(expense.id), closed);
   });
+  await t.test('B2 observaciones opcionales, inmutables y exclusivas del detalle', async () => {
+    const date = '2008-03-01';
+    for (const observations of [undefined, null, '', '   ', ' a ', '💡'.repeat(500)]) {
+      const input = { ...body(date), observations };
+      const first = await create(input);
+      assert.equal(first.observations, observations?.trim() || null);
+      assert.deepEqual(await create(input), first);
+      assert.deepEqual(await get(input.id, mobile), first);
+      assert.equal((await call('/expenses', { ...input, observations: 'otra' })).status, 409);
+      if(first.observations) {
+        await assert.rejects(pool.query(recordSql, [actor,input.id,date,'Luz','0.10']), { code:'P2301' });
+        await assert.rejects(owner.query(`UPDATE sgci.expenses SET observations=NULL,voided_at=now(),
+          voided_by=responsible_id,voided_username=username,voided_display_name=display_name WHERE id=$1`,[input.id]),{code:'P2301'});
+      }
+      const closed = await cancel(input.id);
+      assert.equal(closed.observations, first.observations);
+      assert.deepEqual(await get(input.id,mobile),closed);
+      assert.deepEqual(await create(input),closed);
+    }
+    for(const observations of [true, 4, {}, [], 'a'.repeat(501), 'texto\n', 'x\0', '\ud800']) {
+      assert.equal((await call('/expenses',{...body(date),observations})).status,400);
+    }
+    for(const invalid of ['a'.repeat(501),'x\n','\u0085']) {
+      await assert.rejects(pool.query('SELECT sgci.record_expense($1,$2,$3,$4,$5,$6)',[actor,randomUUID(),date,'Luz','0.10',invalid]),{code:'P2001'});
+    }
+    const race=body(date);
+    const simultaneous=await Promise.all(['A','B'].map(observations=>call('/expenses',{...race,observations})));
+    assert.deepEqual(simultaneous.map(r=>r.status).sort(),[201,409]);
+    assert.equal(await total(date),'0.10');
+    for (const suffix of ['', '&limit=25&q=Luz']) {
+      const response=await list('from='+date+'&through='+date+suffix,mobile);
+      assert.equal(response.expenses.length,7);
+      assert.ok(response.expenses.every(e=>!Object.hasOwn(e,'observations')));
+    }
+    assert.equal((await call('/expenses/'+race.id,undefined,cash)).status,403);
+    assert.equal((await call('/expenses',{...body(date),observations:'X'},mobile)).status,403);
+    assert.equal((await owner.query("SELECT has_function_privilege('public','sgci.record_expense(uuid,uuid,date,text,numeric,text)','EXECUTE') allowed")).rows[0].allowed,false);
+  });
   await t.test('paginación acotada sin omisiones y lecturas de ambos canales sin efectos comerciales', async () => {
     const ids: string[] = [];
     for (let index = 0; index < 205; index++) {
@@ -270,7 +313,7 @@ test('gastos: HTTP, migración e integridad con PostgreSQL real', { timeout: 120
       for (const session of [admin,mobile]) {
         for (const state of ['', '&state=VIGENTE', '&state=BAJA']) {
           const query = 'from=2007-01-01&through=2007-01-02' + state;
-          let after: string | null = null; const all: Expense[] = []; const cursors = new Set<string>();
+          let after: string | null = null; const all: Page['expenses'] = []; const cursors = new Set<string>();
           do {
             const page = await list(query + (after ? '&after=' + after : ''), session);
             assert.ok(page.expenses.length <= 100); all.push(...page.expenses); after = page.next;
@@ -289,4 +332,34 @@ test('gastos: HTTP, migración e integridad con PostgreSQL real', { timeout: 120
     assert.deepEqual(await snapshot(), initial); assert.deepEqual(await commercialSnapshot(), before);
     assert.equal(diagnostics.length, 0);
   });
+});
+
+test('B2 actualización 24 a 25 conserva gastos vigentes y dados de baja', async t=>{
+  assert.equal(process.env.NODE_ENV,'test');
+  assert.equal(process.env.SGCI_TEST_ALLOW_RESET,'yes');
+  const config=readDatabaseConfig(process.env);
+  assert.match(config.database,/^sgci_[a-z0-9_]*test$/);
+  const owner=createDatabasePool(config);
+  t.after(()=>owner.end());
+  await owner.query('DROP SCHEMA IF EXISTS sgci CASCADE');
+  const migrations = new URL('../../migrations/',import.meta.url);
+  const names=(await readdir(migrations)).filter(name=>name.endsWith('.sql') && name<'0025');
+  const dir=await mkdtemp(join(tmpdir(),'sgci-observaciones-'));
+  try {
+    for(const name of names) await writeFile(join(dir,name),await readFile(new URL(name,migrations)));
+    assert.equal((await applyMigrations(owner,pathToFileURL(dir+'/'))).length,24);
+  } finally {for(const name of names) await unlink(join(dir,name));await rmdir(dir);}
+  await createInitialAdministrator(owner,'admin.test','Administración',password);
+  const actor=(await owner.query('SELECT id FROM sgci.users')).rows[0].id;
+  const ids=[randomUUID(),randomUUID()];
+  for(const id of ids) await owner.query(recordSql,[actor,id,'2026-01-02','Gasto previo','12.00']);
+  await owner.query(voidSql,[actor,ids[1]]);
+  const before=(await owner.query('SELECT to_jsonb(e) AS original FROM sgci.expenses e ORDER BY id')).rows;
+  assert.deepEqual(await applyMigrations(owner),['0025_expense_observations.sql']);
+  assert.deepEqual(await applyMigrations(owner),[]);
+  await verifyMigrations(owner);
+  const after=(await owner.query("SELECT to_jsonb(e)-'observations' AS original FROM sgci.expenses e WHERE observations IS NULL ORDER BY id")).rows;
+  assert.deepEqual(after,before);
+  await owner.query(recordSql,[actor,ids[0],'2026-01-02','Gasto previo','12.00']);
+  await assert.rejects(owner.query('SELECT sgci.record_expense($1,$2,$3,$4,$5,$6)',[actor,ids[0],'2026-01-02','Gasto previo','12.00','Cambio']),{code:'P2301'});
 });

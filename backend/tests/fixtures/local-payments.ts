@@ -1,5 +1,16 @@
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import type { Pool } from 'pg';
+
+export async function installQrTestGrant(owner: Pool,role: string,grant: {campaignId: string}) {
+  assert.equal(process.env.NODE_ENV,'test');
+  assert.equal(process.env.SGCI_TEST_ALLOW_RESET,'yes');
+  assert.match(role,/^sgci_[a-z0-9_]+$/);
+  await owner.query(await readFile(new URL('../../qr-campaign.sql',import.meta.url),'utf8'));
+  await owner.query('GRANT SELECT ON sgci.qr_campaigns,sgci.qr_campaign_orders TO "'+role+'"');
+  await owner.query('GRANT EXECUTE ON FUNCTION sgci.start_qr_campaign_payment(uuid,uuid,uuid,uuid) TO "'+role+'"');
+  await owner.query('INSERT INTO sgci.qr_campaigns(id,manifest) VALUES($1,$2)',[grant.campaignId,grant]);
+}
 
 /** Test grants never belong to permissions.sql or application startup. */
 export async function grantLocalPayments(owner: Pool, role: string) {

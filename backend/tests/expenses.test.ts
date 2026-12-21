@@ -6,7 +6,7 @@ import { tableCursor } from '../src/shared/table-query.ts';
 const id = '00000000-0000-0000-0000-000000000001';
 test('gastos: importe exacto, fecha de calendario, concepto y campos estrictos', () => {
   const valid = { id, spentOn: '2024-02-29', concept: '  Luz  ', amount: '9007199254740993.1' };
-  assert.deepEqual(expenseInput(valid), { ...valid, concept: 'Luz', amount: '9007199254740993.10' });
+  assert.deepEqual(expenseInput(valid), { ...valid, observations: null, concept: 'Luz', amount: '9007199254740993.10' });
   for (const change of [{ id: 'sql' }, { spentOn: '2023-02-29' }, { spentOn: '0000-01-01' },
     { spentOn: '2024-02-29T00:00:00Z' }, { concept: '' }, { concept: ' '.repeat(10) }, { concept: 'a'.repeat(501) },
     { concept: 'Luz\n' }, { concept: 'Luz\0' }, { amount: 1.25 }, { amount: '0' }, { amount: '-1' },
@@ -17,6 +17,15 @@ test('gastos: importe exacto, fecha de calendario, concepto y campos estrictos',
   for (const value of [null, [], {}, { ...valid, amount: undefined }]) assert.throws(() => expenseInput(value), { code: 'INVALID_INPUT' });
   for (const spentOn of ['0001-01-01', '9999-12-31']) assert.equal(expenseInput({ ...valid, spentOn }).spentOn, spentOn);
   assert.equal(expenseInput({ ...valid, concept: '💡'.repeat(500), amount: '0.01' }).concept.length, 1000);
+});
+
+test('observaciones: omisión, normalización y longitud Unicode', () => {
+  const data={id,spentOn:'2026-01-01',concept:'Luz',amount:'15'};
+  for(const observations of [undefined,null,'','  ']) assert.equal(expenseInput({...data,observations}).observations,null);
+  assert.equal(expenseInput({...data,observations:' a '}).observations,'a');
+  const notes='💡'.repeat(500);
+  assert.equal(expenseInput({...data,observations:notes}).observations,notes);
+  for(const observations of [1,{},false,notes+'x','x\r','\ud800']) assert.throws(()=>expenseInput({...data,observations}),{code:'INVALID_INPUT'});
 });
 
 test('gastos: período inclusivo y cursor ligado a fecha y estado, con límites de tamaño', () => {

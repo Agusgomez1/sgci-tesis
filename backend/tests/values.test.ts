@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { exactFields, uuid } from '../src/http/input.ts';
 import { formatArs, parseArs } from '../src/shared/money.ts';
 import { businessDate, validateDate, validateDateRange } from '../src/shared/dates.ts';
 
@@ -58,4 +59,23 @@ test('fechas validan calendario y períodos sin depender de la zona del proceso'
   assert.equal(businessDate(new Date('2026-11-08T02:59:59.999Z')), '2026-11-07');
   assert.equal(businessDate(new Date('2026-11-08T03:00:00.000Z')), '2026-11-08');
   assert.throws(() => businessDate(new Date('invalid')));
+});
+
+test('campos propios exactos sin concatenar claves ni ordenar el esquema', () => {
+  const keys = Object.freeze(['name', 'id']);
+  for (const value of [{ id: 0, name: '' }, { name: '', id: 0, barcode: '000001' }]) {
+    assert.equal(exactFields(value, keys, ['barcode']), value);
+  }
+  for (const value of [null, undefined, 42, 'id', [], [{ id: 0, name: '' }], { id: 0 },
+    { id: 0, name: '', extra: true }, { 'id,name': 0 }, Object.create({ id: 0, name: '' })]) {
+    assert.throws(() => exactFields(value, keys, ['barcode']), { code: 'INVALID_INPUT' });
+  }
+});
+
+test('UUID estructural sin normalización ni coerción', () => {
+  const id = 'AdCb0987-6543-210F-ABcd-123456789abc';
+  assert.equal(uuid(id), id);
+  for (const value of [null, [id], {}, ' ' + id, id.slice(1), id + 'g', id.replace('-', '_')]) {
+    assert.throws(() => uuid(value), { code: 'INVALID_INPUT' });
+  }
 });

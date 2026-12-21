@@ -1,13 +1,12 @@
 import type { Page } from '@playwright/test';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 import { addProduct } from './sale-helpers.ts';
 
 const productId = '00000000-0000-0000-0000-000000000001';
 const headers = { Origin: 'http://127.0.0.1:5179' };
 async function enter(page: Page, password: string, username = 'e2e.admin') {
   authData('products'); await page.goto('/#/ventas');
-  await page.getByLabel('Usuario', { exact: true }).fill(username); await page.getByLabel('Contraseña', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await submitLogin(page, username, password);
   await expect(page.getByLabel('Código de barras', { exact: true })).toBeEnabled();
 }
 async function setStock(page: Page, id: string, count: number) {

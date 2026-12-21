@@ -61,3 +61,12 @@ test('alta, retiro y edición de barras preservan formato exacto y versión revi
   for (const barcode of [' ', ' A', 'A ', 'á', 'Ａ', 'A\n', 'A\r', 'A\t', 'A\0', 'A'.repeat(65), 'A/B']) assert.equal(productInput({ ...fields, barcode }), null);
   for (const version of ['', '01', '-1', '3\n', '9223372036854775808']) assert.equal(productInput(fields, version), null);
 });
+
+test('presentación ARS exacta de Fiscal, Ventas y ticket para decimales de hasta dos cifras', () => {
+  assert.equal(displayPrice('0'), 'ARS 0,00');
+  assert.equal(displayPrice('0.01'), 'ARS 0,01');
+  assert.equal(displayPrice('1000.0'), 'ARS 1.000,00');
+  assert.equal(displayPrice('1234567.5'), 'ARS 1.234.567,50');
+  assert.equal(displayPrice('90071992547409.91'), 'ARS 90.071.992.547.409,91');
+  assert.equal(displayPrice('100000000000000.01'), 'ARS 100.000.000.000.000,01');
+});

@@ -169,6 +169,146 @@ test('durable reconciliation and immutable administrative resolution in isolated
     const a=(await app.query('SELECT actor_id,query_budget,query_purpose FROM sgci.external_command_attempts WHERE request_id=$1',[request.requestId])).rows[0];
     assert.deepEqual(a,{actor_id:principal.userId,query_budget:'EXTRAORDINARY',query_purpose:'STATUS'});
   });
+  for (const [state, detail] of [['action_required','check_on_terminal'], ['failed','in_review']] as const) {
+    await t.test(`Point ${detail} retains identity and terminal until an ordinary correlated approval`, async () => {
+      await isolate();
+      const f = await fixture('POINT', undefined, 'CREDITO');
+      const order = await core.operation(f.id, f.provider);
+      const recover = () => polling().recover(principal, f.id, f.provider);
+      const next = () => fixture('POINT', f.provider.resource);
+      f.b.status = f.b.status_detail = f.b.transactions.payments[0].status = state;
+      f.b.transactions.payments[0].status_detail = detail;
+      now += 2000;
+      assert.equal((await recover()).status, 'VERIFIED');
+      const review = await sales.get(principal, f.sale.id);
+      assert.equal(review.payment!.state, 'PENDIENTE');
+      assert.equal(review.payment!.external!.status, 'REVIEW');
+      assert.equal(review.payment!.external!.requiresAdministrator, true);
+      assert.equal(review.payment!.external!.resourceOccupied, true);
+      await assert.rejects(next(), {code:'PAYMENT_CONFLICT'});
+      assert.deepEqual(await core.operation(f.id, f.provider), order);
+      assert.equal((await app.query('SELECT stock FROM sgci.products WHERE id=$1',[f.product])).rows[0].stock, 2);
+      now += 60001;
+      assert.equal((await recover()).status, 'BUSY');
+      assert.equal((await polling().recover(principal, f.id, f.provider, true)).status, 'VERIFIED');
+      approve(f);
+      f.b.transactions.payments[0].payment_method = {type:'credit_card', id:'visa', installments:1};
+      now += 2000;
+      assert.equal((await recover()).status, 'VERIFIED');
+      const paid = await sales.get(principal, f.sale.id);
+      assert.equal(paid.state, 'CONFIRMADA');
+      assert.equal(paid.payment!.external!.resourceOccupied, false);
+      assert.equal((await recover()).status, 'BUSY');
+      assert.equal((await app.query('SELECT difference FROM sgci.stock_movements WHERE sale_id=$1',[f.sale.id])).rows.length, 1);
+      assert.equal((await app.query('SELECT stock FROM sgci.products WHERE id=$1',[f.product])).rows[0].stock, 1);
+      await next();
+      assert.deepEqual(f.calls.map(q => [q.method,q.path]), [
+        ['POST','/v1/orders'], ...Array.from({length:3}, () => ['GET','/v1/orders/'+order.externalId]),
+      ]);
+    });
+  }
+  await t.test('Point review followed by stale created cannot authorize a synchronous debit cancellation', async () => {
+    await isolate();
+    const f = await fixture('POINT');
+    const payment = f.b.transactions.payments[0];
+    f.b.status = f.b.status_detail = payment.status = 'action_required';
+    payment.status_detail = 'check_on_terminal';
+    now += 2000;
+    assert.equal((await polling().recover(principal, f.id, f.provider)).status, 'VERIFIED');
+    await assert.rejects(commands().execute(f.id, 'CANCEL', f.provider, principal), {code:'PAYMENT_CONFLICT'});
+    f.b.status = f.b.status_detail = payment.status = payment.status_detail = 'created';
+    now += 2000;
+    assert.equal((await polling().recover(principal, f.id, f.provider)).status, 'INVALID');
+    await assert.rejects(commands().execute(f.id, 'CANCEL', f.provider, principal), {code:'PAYMENT_CONFLICT'});
+    const sale = await sales.get(principal, f.sale.id);
+    assert.equal(sale.payment!.external!.status, 'REVIEW');
+    assert.equal(sale.payment!.external!.resourceOccupied, true);
+    assert.equal(f.calls.filter(q => q.method === 'POST').length, 1);
+  });
+  for (const status of [202,409]) await t.test(`Point cancel ${status} cannot displace an in-flight payment`, async () => {
+    await isolate();
+    const f = await fixture('POINT');
+    now += 2000;
+    await polling().recover(principal, f.id, f.provider);
+    f.set(async () => ({authenticated:true,status}));
+    assert.equal((await commands().execute(f.id, 'CANCEL', f.provider, principal)).status, 'UNCERTAIN');
+    await assert.rejects(commands().execute(f.id, 'CANCEL', f.provider, principal));
+    f.b.status = f.b.status_detail = f.b.transactions.payments[0].status = 'at_terminal';
+    f.b.transactions.payments[0].status_detail = 'cancellation_requested';
+    f.set(async () => ({authenticated:true,status:200,body:f.b}));
+    now += 2000;
+    assert.equal((await polling().recover(principal, f.id, f.provider)).status, 'VERIFIED');
+    const pending = (await sales.get(principal, f.sale.id)).payment!;
+    assert.equal(pending.state, 'PENDIENTE');
+    assert.equal(pending.external!.status, 'CANCEL_REQUESTED');
+    assert.equal(pending.external!.resourceOccupied, true);
+    now += 2000;
+    if (status === 409) {
+      approve(f);
+      f.b.transactions.payments[0].payment_method = {type:'debit_card',id:'debvisa'};
+      assert.equal((await polling().recover(principal, f.id, f.provider)).status, 'VERIFIED');
+      assert.equal((await sales.get(principal,f.sale.id)).state,'CONFIRMADA');
+      assert.equal((await polling().recover(principal, f.id, f.provider)).status, 'BUSY');
+    } else {
+      f.b.status = f.b.status_detail = f.b.transactions.payments[0].status = 'canceled';
+      f.b.transactions.payments[0].status_detail = 'canceled_by_api';
+      assert.equal((await polling().recover(principal, f.id, f.provider)).status,'UNCERTAIN');
+      assert.equal((await sales.get(principal,f.sale.id)).payment!.state,'PENDIENTE');
+    }
+    assert.equal((await app.query('SELECT id FROM sgci.stock_movements WHERE sale_id=$1',[f.sale.id])).rowCount, status === 409 ? 1 : 0);
+    assert.equal((await sales.get(principal,f.sale.id)).payment!.external!.resourceOccupied,true);
+    assert.equal(f.calls.filter(q => q.method === 'POST').length, 2);
+  });
+  await t.test('Point credit expiry permits a successor, which survives duplicate evidence and a late approval', async () => {
+    await isolate();
+    const f = await fixture('POINT', undefined, 'CREDITO');
+    const start = await close(f,'expired');
+    assert.equal((await track(f)).deadline.getTime(), start + 86400000);
+    const successor = await fixture('POINT', f.provider.resource);
+    now = start + 60000;
+    assert.equal((await polling().recover(principal, f.id, f.provider)).status, 'VERIFIED');
+    approve(f);
+    f.b.transactions.payments[0].payment_method = {type:'credit_card', id:'visa', installments:1};
+    now = start + 300000;
+    assert.equal((await polling().recover(principal, f.id, f.provider)).status, 'VERIFIED');
+    assert.equal((await track(f)).reason, 'LATE_APPROVAL');
+    assert.equal((await track(f)).started_at.getTime(),start);
+    assert.equal((await sales.get(principal,f.sale.id)).payment!.state,'CANCELADO');
+    const nextSale = await sales.get(principal,successor.sale.id);
+    assert.equal(nextSale.payment!.state,'PENDIENTE');
+    assert.equal(nextSale.payment!.external!.resourceOccupied,true);
+    assert.equal((await app.query('SELECT id FROM sgci.stock_movements WHERE sale_id IN ($1,$2)',[f.sale.id,successor.sale.id])).rowCount,0);
+  });
+  await t.test('only a verified QR expiry releases the register; reconciliation protects its successor', async () => {
+    await isolate();
+    const f = await fixture('QR');
+    const occupant = async () => (await app.query(
+      'SELECT order_id FROM sgci.external_occupancy WHERE account_id=$1 AND resource_id=$2',
+      [f.provider.resource.accountId, f.provider.resource.resourceId])).rows;
+    now += 15 * 60000;
+    assert.equal((await polling().recover(principal, f.id, f.provider)).status, 'BUSY');
+    assert.deepEqual(await occupant(), [{order_id: f.id}]);
+    f.set(async () => { throw Error('synthetic timeout'); });
+    assert.equal((await polling().recover(principal, f.id, f.provider, true)).status, 'UNCERTAIN');
+    assert.deepEqual(await occupant(), [{order_id: f.id}]);
+    f.set(async () => ({authenticated: true, status: 200, body: f.b}));
+    const start = await close(f, 'expired');
+    assert.deepEqual(await occupant(), []);
+    assert.equal((await track(f)).deadline.getTime(), start + 24 * 3600000);
+    const successor = await fixture('QR', f.provider.resource);
+    now = start + 60000;
+    assert.equal((await polling().recover(principal, f.id, f.provider)).status, 'VERIFIED');
+    assert.deepEqual(await occupant(), [{order_id: successor.id}]);
+    approve(f);
+    now = start + 300000;
+    assert.equal((await polling().recover(principal, f.id, f.provider)).status, 'VERIFIED');
+    assert.equal((await track(f)).reason, 'LATE_APPROVAL');
+    assert.equal((await track(f)).started_at.getTime(), start);
+    assert.equal((await sales.get(principal, f.sale.id)).payment!.state, 'CANCELADO');
+    assert.equal((await sales.get(principal, successor.sale.id)).payment!.state, 'PENDIENTE');
+    assert.deepEqual(await occupant(), [{order_id: successor.id}]);
+    assert.equal((await app.query('SELECT id FROM sgci.stock_movements WHERE sale_id IN ($1,$2)', [f.sale.id, successor.sale.id])).rowCount, 0);
+  });
   await t.test('late approval and verified total refund resolve only the incident; successor occupancy, original states and stock stay untouched',async()=>{
     await isolate();const f=await fixture(),start=await close(f);
     const original=await sales.get(principal,f.sale.id);

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "integration": "point",
+  "environment": "test",
+  "country": "AR",
+  "applicationId": "",
+  "expectedUserId": "",
+  "credentialOrigin": "",
+  "accessToken": ""
+}

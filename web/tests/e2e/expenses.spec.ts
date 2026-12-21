@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 
 const headers = { Origin: 'http://127.0.0.1:5179' };
 const total = () => JSON.parse(authData('expenses-total')) as { count: number; total: string };
 async function login(page: Page, password: string, username = 'e2e.admin') {
-  await page.goto('/#/gastos'); await page.getByLabel('Usuario', { exact: true }).fill(username);
-  await page.getByLabel('Contraseña', { exact: true }).fill(password); await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await page.goto('/#/gastos');
+  await submitLogin(page, username, password);
   await expect(page.getByRole('heading', { name: username === 'e2e.admin' ? 'Gastos' : 'Acceso no autorizado', exact: true })).toBeVisible();
 }
 async function fields(page: Page, amount = '0,10', concept = 'Electricidad de prueba') {
@@ -16,6 +16,7 @@ async function fields(page: Page, amount = '0,10', concept = 'Electricidad de pr
 async function start(page: Page) {
   await page.getByRole('button', { name: 'Nuevo gasto', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Nuevo gasto', exact: true })).toBeVisible();
+  await expect(page.getByText(/Referencia de la carga/)).toHaveCount(0);
   await fields(page); return page.url().split('/').at(-1)!;
 }
 async function record(page: Page) { await page.getByRole('button', { name: 'Registrar gasto', exact: true }).click(); }
@@ -29,9 +30,33 @@ async function voidExpense(page: Page) {
 }
 async function period(page: Page, from = '2024-02-29', through = from, state = '') {
   await page.getByLabel('Desde', { exact: true }).fill(from); await page.getByLabel('Hasta', { exact: true }).fill(through);
-  await page.getByLabel('Estado', { exact: true }).selectOption(state); await page.getByRole('button', { name: 'Consultar gastos', exact: true }).click();
+  await page.getByLabel('Estado', { exact: true }).selectOption(state); await expect(page.getByRole('button', { name: 'Consultar gastos' })).toHaveCount(0);
 }
 test.beforeEach(async ({ backend }) => { void backend; });
+
+test('B2 observaciones sólo en el detalle, incluso tras la baja', {tag:'@ci'}, async ({page,credentials},info) => {
+  await login(page, credentials.password);
+  const id = await start(page);
+  const note = page.getByLabel('Observaciones (opcional)');
+  const text = 'Luz del depósito · referencia de prueba';
+  await note.fill('a'.repeat(501));
+  await expect(page.getByRole('button',{name:'Registrar gasto',exact:true})).toBeDisabled();
+  await note.fill('💡'.repeat(500));
+  await expect(page.getByRole('button',{name:'Registrar gasto',exact:true})).toBeEnabled();
+  await note.fill(text);
+  await record(page); await saved(page);
+  await expect(page.getByText(text,{exact:true})).toBeVisible();
+  await expect(note).toHaveCount(0);
+  await page.screenshot({path:info.outputPath('observaciones.png'),fullPage:true});
+  await openVoid(page); await voidExpense(page);
+  await expect(page.getByText('Dado de baja',{exact:true})).toBeVisible();
+  expect((await read(page,id)).observations).toBe(text);
+  await page.getByRole('link',{name:'Volver a gastos',exact:true}).click(); await period(page);
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.getByText(text,{exact:true})).toHaveCount(0);
+  await page.getByRole('link',{name:'Ver gasto Electricidad de prueba'}).click();
+  await expect(page.getByText(text,{exact:true})).toBeVisible();
+});
 
 test('alta, desistimiento, baja explícita y nueva carga separada conservan historia y total vigente', async ({ page, credentials }, info) => {
   await login(page, credentials.password); const id = await start(page);
@@ -64,7 +89,7 @@ test('validaciones y rechazo del servidor preservan campos; importe exacto más 
   await page.unroute('**/api/expenses'); await record(page); await saved(page);
   await expect(page.getByText('ARS 9.007.199.254.740.993,01', { exact: true })).toBeVisible(); expect((await read(page, id)).amount).toBe('9007199254740993.01');
 });
-test('períodos inclusivos, estados, páginas de 100 sin omisiones y consulta vacía', async ({ page, credentials }) => {
+test('períodos inclusivos, estados, páginas de 100 sin omisiones y consulta vacía', { tag: '@ci' }, async ({ page, credentials }) => {
   authData('expenses-pages'); await login(page, credentials.password); await period(page);
   await expect(page.getByLabel('Registros por página')).toHaveValue('25'); await expect(page.locator('tbody tr')).toHaveCount(25);
   await page.getByLabel('Registros por página').selectOption('100');

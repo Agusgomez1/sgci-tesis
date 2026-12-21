@@ -1,6 +1,6 @@
 import type { SessionStore } from './session.ts';
 
-export interface TableCriteria { q: string; limit: number; after: string | null; from?: string; through?: string; state?: '' | 'VIGENTE' | 'BAJA' }
+export interface TableCriteria { q: string; limit: number; after: string | null; from?: string; through?: string; movementType?: string; responsible?: string; state?: '' | 'VIGENTE' | 'BAJA' }
 export const initialTableCriteria = (): TableCriteria => ({ q: '', limit: 25, after: null });
 export const validTableText = (value: string) => !/[\p{Cc}]/u.test(value) && [...value.trim()].length <= 120;
 // Criteria only, never rows or credentials. Session rechecks and route changes
@@ -15,7 +15,7 @@ export class TableCriteriaMemory {
     const observe = () => {
       const state = store.getSnapshot();
       if (state.kind === 'authenticated') {
-        const identity = `${state.user.userId}/${state.user.expiresAt}`;
+        const identity = `${state.user.userId}/${state.user.role}/${state.user.expiresAt}`;
         if (identity !== this.identity) this.entries.clear();
         this.identity = identity;
       } else if (['anonymous', 'closing', 'submitting'].includes(state.kind) || (state.kind === 'uncertain' && state.closing)) {

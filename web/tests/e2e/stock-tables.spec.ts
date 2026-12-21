@@ -1,13 +1,13 @@
 import type { Page } from '@playwright/test';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 import { todayInBuenosAires } from '../../src/api/stock.ts';
 const id='00000000-0000-0000-0000-000000000001';const other='00000000-0000-0000-0000-000000000002';
 const region=(page:Page)=>page.getByRole('region',{name:'Historial de movimientos',exact:true});
 const query=(page:Page)=>region(page).getByLabel('Buscar en esta tabla',{exact:true});
 const size=(page:Page)=>region(page).getByLabel('Registros por página',{exact:true});
 async function open(page:Page,password:string) {
-  await page.goto(`/#/stock/${id}`);await page.getByLabel('Usuario',{exact:true}).fill('e2e.admin');
-  await page.getByLabel('Contraseña',{exact:true}).fill(password);await page.getByRole('button',{name:'Ingresar',exact:true}).click();
+  await page.goto(`/#/stock/${id}`);
+  await submitLogin(page, 'e2e.admin', password);
   await expect(page.getByText('Mostrando 1–25 de 251 resultados',{exact:true})).toBeVisible();
 }
 test.beforeEach(async({backend})=>{void backend;authData('products');authData('stock-tables');});
@@ -81,4 +81,55 @@ test('T80 respuesta de otro producto se descarta; tabla angosta se desplaza por 
   expect(await scroll.evaluate(element=>element.scrollWidth>element.clientWidth)).toBe(true);await scroll.focus();await page.keyboard.press('ArrowRight');
   await expect.poll(()=>scroll.evaluate(element=>element.scrollLeft)).toBeGreaterThan(0);
   await page.screenshot({path:info.outputPath('historial-angosto.png'),fullPage:true});
+});
+
+test('B1 recorrido global, producto inactivo, filtros y acceso desde el ajuste', {tag:'@ci'}, async ({page,credentials},info)=>{
+  await open(page,credentials.password);
+  await page.getByRole('link',{name:'Ver este producto en el historial global'}).click();
+  await expect(page.getByText(/Producto seleccionado: ACT-01/)).toBeVisible();
+  await expect(page.getByText('Mostrando 1–25 de 251 resultados')).toBeVisible();
+  await page.getByRole('link',{name:'Quitar filtro de producto'}).click();
+  await expect(page.getByText('Mostrando 1–25 de 252 resultados')).toBeVisible();
+  await expect(region(page).getByText('INA-01').first()).toBeVisible();
+  await region(page).getByRole('button',{name:'Siguiente página'}).click();
+  await expect(page.getByText('Mostrando 26–50 de 252 resultados')).toBeVisible();
+  await query(page).fill('activo');
+  await region(page).getByLabel('Tipo de movimiento').selectOption('VENTA');
+  await region(page).getByLabel('Responsable',{exact:true}).fill('jose nandu');
+  await expect(page.getByText('Mostrando 1–25 de 125 resultados')).toBeVisible();
+  await expect(region(page).getByText('VENTA',{exact:true})).toHaveCount(25);
+  await page.screenshot({path:info.outputPath('movimientos-globales.png'),fullPage:true});
+  await query(page).fill('INA-01');
+  await expect(page.getByText('No hay movimientos para estos filtros.')).toBeVisible();
+});
+
+test('B1 páginas globales de una venta con 101 productos simultáneos sin pérdidas ni duplicados', { tag: '@ci' }, async ({ page, credentials }) => {
+  await open(page, credentials.password);
+  const { id: saleId } = JSON.parse(authData('sale-lines')) as { id: string };
+  const url = `/api/sales/${saleId}`;
+  const headers = { Origin: 'http://127.0.0.1:5179' };
+  const { sale } = await (await page.request.get(url)).json();
+  const start = await page.request.post(url + '/cash-payment', { headers, data: { revisionId: sale.revisionId, accepted: true } });
+  expect(start.ok()).toBe(true);
+  const paymentId = (await start.json()).sale.payment.id;
+  const receipt = await page.request.post(url + '/cash-payment/receive', { headers, data: { paymentId, received: true } });
+  expect((await receipt.json()).sale.state).toBe('CONFIRMADA');
+
+  await page.getByRole('link', { name: 'Historial de movimientos', exact: true }).click();
+  // Both histories expose the same search field during hash navigation.
+  await expect(region(page).getByText('Mostrando 1–25 de 353 resultados', { exact: true })).toBeVisible();
+  await query(page).fill('L-');
+  const next = region(page).getByRole('button', { name: 'Siguiente página' });
+  const codes: string[] = [];
+  for (const start of [1, 26, 51, 76, 101]) {
+    if (start > 1) await next.click();
+    const end = Math.min(start + 24, 101);
+    await expect(region(page).getByText(`Mostrando ${start}–${end} de 101 resultados`, { exact: true })).toBeVisible();
+    await expect(query(page)).toHaveValue('L-');
+    const links = region(page).getByRole('link', { name: /^Filtrar por L-/ });
+    await expect(links).toHaveCount(end - start + 1);
+    codes.push(...await links.allTextContents());
+  }
+  await expect(next).toBeDisabled();
+  expect(codes.sort()).toEqual(Array.from({ length: 101 }, (_, i) => 'L-' + String(i + 1).padStart(3, '0')));
 });

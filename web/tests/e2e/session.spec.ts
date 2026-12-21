@@ -1,18 +1,17 @@
+import { addProduct } from './sale-helpers.ts';
 import type { Page } from '@playwright/test';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 
 async function login(page: Page, password: string, username = 'e2e.cajero') {
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Ingresar', exact: true })).toBeEnabled();
-  await page.getByLabel('Usuario', { exact: true }).fill(username);
-  await page.getByLabel('Contraseña', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await submitLogin(page, username, password);
 }
 
 test.beforeEach(async ({ backend }) => { void backend; });
 
 for (const [username, name, role] of [['e2e.admin', 'Administrador de prueba', 'Administrador'], ['e2e.cajero', 'Cajero de prueba', 'Cajero']]) {
-  test(`ingreso, recarga y cierre real como ${role}`, async ({ page, context, request, credentials }, info) => {
+  test(`ingreso, recarga y cierre real como ${role}`, { tag: '@ci' }, async ({ page, context, request, credentials }, info) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     await login(page, credentials.password, username);
@@ -46,7 +45,7 @@ for (const [username, name, role] of [['e2e.admin', 'Administrador de prueba', '
   });
 }
 
-test('credenciales incorrectas y quinto fallo bloqueado sin mostrar detalles privados', async ({ page }, info) => {
+test('credenciales incorrectas y quinto fallo bloqueado sin mostrar detalles privados', { tag: '@ci' }, async ({ page }, info) => {
   await login(page, 'Incorrecta para este ensayo');
   await expect(page.getByText(/No se pudo ingresar/)).toBeVisible();
   await expect(page.getByLabel('Contraseña', { exact: true })).toHaveValue('');
@@ -61,7 +60,7 @@ test('credenciales incorrectas y quinto fallo bloqueado sin mostrar detalles pri
 });
 
 for (const action of ['deactivate', 'expire-idle', 'expire-absolute'] as const) {
-  test(`sesión rechazada por el servidor: ${action}`, async ({ page, credentials }) => {
+  test(`sesión rechazada por el servidor: ${action}`, { tag: '@ci' }, async ({ page, credentials }) => {
     await login(page, credentials.password);
     await expect(page.getByText('Cajero de prueba', { exact: true })).toBeVisible();
     authData(action);
@@ -72,7 +71,7 @@ for (const action of ['deactivate', 'expire-idle', 'expire-absolute'] as const) 
   });
 }
 
-test('cierre desde otra pestaña se reconoce al volver a verificar', async ({ page, context, credentials }) => {
+test('cierre desde otra pestaña se reconoce al volver a verificar', { tag: '@ci' }, async ({ page, context, credentials }) => {
   await login(page, credentials.password);
   await expect(page.getByText('Cajero de prueba', { exact: true })).toBeVisible();
   const other = await context.newPage();
@@ -87,7 +86,7 @@ test('cierre desde otra pestaña se reconoce al volver a verificar', async ({ pa
   await expect(page.getByText('Cajero de prueba', { exact: true })).toHaveCount(0);
 });
 
-test('sin conexión no acredita ingreso; verificación explícita permite recuperar la sesión', async ({ page, context, credentials }, info) => {
+test('sin conexión no acredita ingreso; verificación explícita permite recuperar la sesión', { tag: '@ci' }, async ({ page, context, credentials }, info) => {
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Ingresar', exact: true })).toBeEnabled();
   // Induced transport failure, without fabricating an authentication response.
@@ -111,7 +110,7 @@ test('sin conexión no acredita ingreso; verificación explícita permite recupe
   await expect(page.getByText('Cajero de prueba', { exact: true })).toBeVisible();
 });
 
-test('cierre sin respuesta mantiene incertidumbre y admite reintento sin reabrir sesión', async ({ page, credentials, request }) => {
+test('cierre sin respuesta mantiene incertidumbre y admite reintento sin reabrir sesión', { tag: '@ci' }, async ({ page, credentials, request }) => {
   await login(page, credentials.password);
   await expect(page.getByText('Cajero de prueba', { exact: true })).toBeVisible();
   // The real API applies logout, then its response is deliberately lost.
@@ -130,7 +129,7 @@ test('cierre sin respuesta mantiene incertidumbre y admite reintento sin reabrir
   expect((await request.get('/api/auth/session')).status()).toBe(401);
 });
 
-test('doble envío no duplica solicitudes y permite completar ingreso con teclado', async ({ page, credentials }, info) => {
+test('doble envío no duplica solicitudes y permite completar ingreso con teclado', { tag: '@ci' }, async ({ page, credentials }, info) => {
   let count = 0;
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -148,4 +147,67 @@ test('doble envío no duplica solicitudes y permite completar ingreso con teclad
   release();
   await expect(page.getByText('Cajero de prueba', { exact: true })).toBeVisible();
   expect(count).toBe(1);
+});
+
+async function recheck(page: Page, during: () => Promise<void>) {
+  let reads = 0;
+  let complete!: () => void;
+  const gate = new Promise<void>(resolve => { complete = resolve; });
+  await page.route('**/auth/session', async route => { reads++; await gate; await route.continue(); });
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  try {
+    await expect(page.locator('.app-shell')).toHaveAttribute('inert', '');
+    await during();
+    await expect.poll(() => reads).toBe(1);
+  } finally { complete(); }
+  await expect(page.locator('.app-shell')).not.toHaveAttribute('inert', '');
+  await page.unroute('**/auth/session');
+}
+
+test('volver a Ventas conserva el campo, el borrador y el foco durante una sola verificación', { tag: '@ci' }, async ({page, credentials}) => {
+  await login(page, credentials.password);
+  await page.getByRole('link', { name: 'Ventas', exact: true }).click();
+  const field = page.locator('#sale-barcode');
+  await field.fill('001234');
+  await field.focus();
+  const original = await field.elementHandle();
+  const scroll = await page.evaluate(() => window.scrollY);
+  await recheck(page, async () => {
+    await expect(page.locator('#login-title')).toHaveCount(0);
+    expect(await original!.evaluate(el => el.isConnected)).toBe(true);
+  });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('001234');
+  expect(await original!.evaluate(el => el === document.activeElement)).toBe(true);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+  await page.keyboard.type('5');
+  await expect(field).toHaveValue('0012345');
+});
+
+test('el diálogo y la cantidad sin aplicar sobreviven al bloqueo de sesión', { tag: '@ci' }, async ({ page, credentials }) => {
+  authData('products');
+  await login(page, credentials.password);
+  await page.getByRole('link', { name: 'Ventas', exact: true }).click();
+  await page.getByRole('button', { name: 'Buscar producto' }).click();
+  const search = page.getByLabel('Nombre o código interno, código de barras o descripción');
+  await search.fill('ACT-01');
+  await recheck(page, async () => {
+    await expect(page.locator('dialog[open]')).toHaveAttribute('inert', '');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(1);
+  });
+  await expect(search).toHaveValue('ACT-01');
+  await search.press('Escape');
+  await addProduct(page, '00000000-0000-0000-0000-000000000001');
+  const quantity = page.getByLabel('Cantidad de ACT-01', { exact: true });
+  await quantity.fill('03');
+  await recheck(page, async () => { await expect(quantity).toHaveValue('03'); });
+  await expect(quantity).toBeFocused();
+  await expect(quantity).toHaveValue('03');
+  await expect(page.getByRole('button', { name: 'Guardar y revisar' })).toBeDisabled();
+  await quantity.press('Enter');
+  await expect(quantity).toHaveValue('3');
 });

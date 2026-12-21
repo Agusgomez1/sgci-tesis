@@ -49,7 +49,7 @@ if __name__ == '__main__':
         a.login(username, data['password'])
         a.wait('Consultar ventas')
         a.tap('Consultar ventas')
-        a.wait('Solo consulta.')
+        a.wait('Consultado a las')
         for name, label in [('qr', 'Mercado Pago · QR'), ('debit', 'Mercado Pago · Point · Débito'),
                             ('credit', 'Mercado Pago · Point · Crédito'), ('pending', 'Preparado, sin envío'),
                             ('incident', 'Requiere revisión administrativa')]:

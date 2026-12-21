@@ -7,8 +7,8 @@ services:
     region: virginia
     branch: main
     autoDeployTrigger: off
-    buildCommand: bash tools/deploy/build-web.sh
-    startCommand: node backend/src/remote.ts
+    buildCommand: bash tools/deploy/build-web.sh --academico-remoto
+    startCommand: node backend/src/remote.ts --academico-remoto
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION

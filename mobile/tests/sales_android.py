@@ -11,27 +11,11 @@ import urllib.error
 import urllib.request
 import uuid
 import android as a
-
-
-def request(path, token=None, data=None, cookie=None):
-    headers = {'Content-Type': 'application/json', 'Origin': 'http://127.0.0.1:5173'}
-    if token:
-        headers['Authorization'] = 'Bearer ' + token
-    if cookie:
-        headers['Cookie'] = cookie
-    req = urllib.request.Request('http://127.0.0.1:3188/api/' + path,
-                                 data=None if data is None else json.dumps(data).encode(), headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=20) as response:
-            return response.status, json.loads(response.read() or b'{}'), response.headers.get('Set-Cookie', '').split(';')[0]
-    except urllib.error.HTTPError as error:
-        return error.code, {}, ''
+from android import request
 
 
 def fixture(action):
-    result = subprocess.run(['node', '--env-file=.env.test', 'tests/sales-database.mjs', action], cwd=a.ROOT, capture_output=True, timeout=40)
-    assert result.returncode == 0, 'Falló el fixture de ventas.'
-    return json.loads(result.stdout) if result.stdout.strip() else None
+    return a.fixture(action, 'sales-database.mjs')
 
 
 def seek(label, up=False, button=False):
@@ -64,28 +48,7 @@ def web(action, sale_id, username='mobile.cajero'):
     return json.loads(result.stdout)
 
 
-class FaultProxy(a.Proxy):
-    # HTTP/1.0 closed large replies prematurely in the Android emulator (EOF).
-    # Keep Content-Length framing and a persistent connection for full pages.
-    protocol_version = 'HTTP/1.1'
-
-    def handle_request(self):
-        if self.path.startswith('/api/sales') and a.mode in ('invalid', 'forbidden', 'unavailable'):
-            status = {'invalid': 200, 'forbidden': 403, 'unavailable': 503}[a.mode]
-            data = b'{invalid' if a.mode == 'invalid' else b'{}'
-            a.transport.append({'path': self.path, 'injected_status': status})
-            self.send_response(status)
-            self.send_header('Content-Type', 'application/json')
-            self.send_header('Content-Length', str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-        else:
-            super().handle_request()
-    do_GET = handle_request
-
-
-server = a.ThreadingHTTPServer(('127.0.0.1', 3189), FaultProxy)
-threading.Thread(target=server.serve_forever, daemon=True).start()
+server = a.start_fault_proxy(('/api/sales',))
 try:
     password = a.fixture('prepare')['password']
     fixture('seed')
@@ -98,7 +61,8 @@ try:
     tap('Consultar ventas')
     read('No hay ventas para el período')
     a.screenshot('sales-empty')
-    seek('Desde (AAAA-MM-DD)', up=True)
+    tap('list-filters', up=True)
+    seek('Desde (AAAA-MM-DD)')
     a.fill('sales-from', '2026-02-30')
     a.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     tap('Aplicar filtros')
@@ -138,10 +102,12 @@ try:
     a.record('Cobro confirmado en Web se refleja al actualizar Android; obligación pendiente distinta de comprobante ausente')
 
     tap('Volver al listado', up=True)
-    tap('Canceladas', up=True)
+    tap('list-filters', up=True)
+    tap('Canceladas')
     tap('Aplicar filtros')
     read('No hay ventas para el período')
-    tap('Confirmadas', up=True)
+    tap('list-filters', up=True)
+    tap('Confirmadas')
     tap('Aplicar filtros')
     read('Ver venta ' + sale_id)
     a.record('Filtros por estado conservan el período de registro y diferencian resultado vacío')
@@ -150,8 +116,8 @@ try:
     admin_sale = str(uuid.uuid4())
     status, data, _ = request('sales', data={'id': admin_sale, 'items': [{'productId': original['items'][0]['productId'], 'quantity': 1}]}, cookie=admin_cookie)
     assert status == 201
-    tap('Todas', up=True)
-    tap('Aplicar filtros')
+    tap('list-filters', up=True)
+    tap('Limpiar filtros')
     read('Ver venta ' + admin_sale)
     tap('Ver venta ' + admin_sale)
     read('Responsable: Administrador de prueba (mobile.admin)')
@@ -228,6 +194,11 @@ try:
     before_reads = fixture('commercial')
     tap('Página siguiente de ventas')
     read('Sin pago registrado')
+    row = a.find('Ver venta ', button=True).get('resource-id')
+    tap(row)
+    read('Detalle de venta')
+    tap('Volver al listado', up=True)
+    read(row)
     assert a.find('Página siguiente de ventas', exact=True) is None
     tap('Primera página de ventas', up=True)
     read('Ver venta ' + sale_id)

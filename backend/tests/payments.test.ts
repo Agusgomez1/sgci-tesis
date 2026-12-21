@@ -17,6 +17,9 @@ test('metadatos compatibles con efectivo histórico; QR y Point requieren origen
   const pending={method:'POS',provider:'MERCADO_PAGO',channel:'POINT',instrument:'DEBITO',state:'PENDIENTE',
     external:{status:'UNCERTAIN',lastCheckedAt:null,resourceOccupied:true,requiresAdministrator:false,incident:null}};
   assert.equal(validPaymentMetadata(pending),true); assert.match(externalStatusLabel('UNCERTAIN'),/incierto/);
+  const review = {...pending, external:{...pending.external,status:'REVIEW',lastCheckedAt:at,requiresAdministrator:true}};
+  assert.equal(validPaymentMetadata(review),true);
+  assert.equal(validPaymentMetadata({...review,method:'MERCADO_PAGO',channel:'QR',instrument:null}),false);
   for(const monitoring of ['READY','SUSPENDED','FINISHED',null,undefined]) assert.equal(validPaymentMetadata({...pending,external:{...pending.external,monitoring}}),true);
   for(const monitoring of ['arbitrary',{},[],false,1]) assert.equal(validPaymentMetadata({...pending,external:{...pending.external,monitoring}}),false);
   assert.equal(validPaymentMetadata({...pending,external:{...pending.external,status:'PREPARED',lastCheckedAt:at}}),false);

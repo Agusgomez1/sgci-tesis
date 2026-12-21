@@ -15,9 +15,10 @@ import { beginReconciliation, reserveReconciliation, finishReconciliation } from
 import type { QueryBudget, QueryIntent } from './reconciliation.ts';
 
 export type CommandKind = 'CREATE' | 'REPLAY' | 'QUERY' | 'CANCEL';
+class PointCancellationAwaitingConfirmation extends Error {}
 export type CommandResult = { status: 'VERIFIED' | 'ACCEPTED' | 'UNCERTAIN' | 'BUSY' | 'RATE_LIMITED' | 'INVALID'; retryAt?: number; refundState?: 'PENDING' | 'PROCESSED' };
 /** Persisted intent and a fenced lease; calls occur after commit, outside DB locks.
- * This is local preparation only. Default construction cannot execute any command. */
+ * Default construction cannot execute any command. */
 export class PaymentCommands {
   private pool: Pool; private scope: LocalPaymentScope | undefined; private now: () => number;
   private core: ExternalPaymentService;
@@ -39,6 +40,7 @@ export class PaymentCommands {
     let result: CommandResult = { status: 'UNCERTAIN' };
     let completionError: unknown;
     let authenticationFailure = false;
+    let pointCancelSaw202: boolean | null = null;
     try {
       const query = kind==='QUERY' ? intent?.purpose==='REFUND' ? await provider.queryRefundChecked(o,claim.deadline,claim.paymentId ?? '') :
         await provider.queryChecked(o,claim.deadline,claim.paymentId ?? undefined,claim.incident) : null;
@@ -62,32 +64,60 @@ export class PaymentCommands {
           await client.query('COMMIT'); result={status:'VERIFIED',refundState:refund.refundState};
         } catch(error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
       }
-      else if (kind === 'CANCEL') { await provider.cancel(o, claim.cancelKey, claim.deadline); result = { status: 'ACCEPTED' }; }
+      else if (kind === 'CANCEL') {
+        pointCancelSaw202 = await provider.cancel(o, claim.cancelKey, claim.deadline) === 'POINT_ASYNC_202';
+        result = { status: pointCancelSaw202 ? 'UNCERTAIN' : 'ACCEPTED' };
+      }
       else if (checked) {
         const client=await this.pool.connect();
         try {
           await client.query('BEGIN');
           // Fence and remember transaction identity before any commercial consequence.
+          const substate = checked.reviewDetail ?? (checked.atTerminal ? 'AT_TERMINAL' : checked.observation.outcome);
+          const pointCreated = o.channel === 'POINT' && substate === 'PENDING';
           const updated = await client.query(`UPDATE sgci.external_adapter_state SET remote_payment_id=$3,remote_created_at=$7,
             last_verified_at=CASE WHEN $4 THEN $5 ELSE last_verified_at END,last_outcome=CASE WHEN $4 THEN $6 ELSE last_outcome END
-            WHERE order_id=$1 AND lease_token=$2 AND lease_until>$5 AND (remote_payment_id IS NULL OR remote_payment_id=$3) AND (remote_created_at IS NULL OR remote_created_at=$7) RETURNING order_id`,
-          // Preserve the pending substate durably: at_terminal must never qualify as created for CANCEL.
-          [o.id, claim.token, checked.paymentId, kind === 'QUERY', new Date(this.now()), checked.atTerminal ? 'AT_TERMINAL' : checked.observation.outcome,new Date(checked.createdAt)]);
+            WHERE order_id=$1 AND lease_token=$2 AND lease_until>$5 AND (remote_payment_id IS NULL OR remote_payment_id=$3) AND (remote_created_at IS NULL OR remote_created_at=$7)
+              AND (NOT $8 OR COALESCE(last_outcome,'') NOT IN ('AT_TERMINAL','CHECK_ON_TERMINAL','IN_REVIEW','CANCEL_REQUESTED')) RETURNING order_id`,
+          // A stale created response must never restore the right to cancel after terminal processing.
+          [o.id, claim.token, checked.paymentId, kind === 'QUERY', new Date(this.now()), substate, new Date(checked.createdAt), pointCreated]);
           if (!updated.rowCount) throw new OrderContractError();
           if (kind === 'QUERY') {
             // Same core function, now atomic with the first negative evidence/horizon and lease fence.
-            const receipt=(await client.query('SELECT sgci.record_external_check($1,$2::jsonb) id',[o.id,JSON.stringify(checked.observation)])).rows[0].id;
+            const observation = checked.observation;
+            if (o.channel === 'POINT' && observation.outcome === 'CANCELLED') {
+              // A verified async terminal request needs its separate final confirmation.
+              const deferred = await client.query(`SELECT 1 FROM sgci.external_checks
+                WHERE order_id=$1 AND outcome='CANCEL_REQUESTED'
+                UNION ALL SELECT 1 FROM sgci.external_command_attempts
+                WHERE order_id=$1 AND kind='CANCEL' AND (point_cancel_saw_202 IS TRUE OR
+                  (point_cancel_saw_202 IS NULL AND COALESCE(result,'') NOT IN ('ACCEPTED','RATE_LIMITED'))) LIMIT 1`, [o.id]);
+              if (deferred.rowCount) throw new PointCancellationAwaitingConfirmation();
+            }
+            // Late evidence on Point can never release a terminal retained at the original close.
+            if (claim.budget !== 'ACTIVE' && (observation.channel === 'POINT' || observation.outcome === 'APPROVED')) {
+              observation.resourceAvailable = false;
+            }
+            const receipt=(await client.query('SELECT sgci.record_external_check($1,$2::jsonb) id',[o.id,JSON.stringify(observation)])).rows[0].id;
             await beginReconciliation(client,o.id,receipt,this.now());
             if (claim.budget!=='ACTIVE' && !['APPROVED','CANCELLED','EXPIRED'].includes(checked.observation.outcome)) {
               await client.query("UPDATE sgci.external_reconciliation SET state='SUSPENDED',reason='CONTRADICTION' WHERE order_id=$1",[o.id]);
             }
-          } else await client.query('SELECT sgci.remember_external_identity($1,$2)', [o.id, checked.observation.externalId]);
+          } else {
+            await client.query('SELECT sgci.remember_external_identity($1,$2)', [o.id, checked.observation.externalId]);
+            if (checked.qrData) {
+              await client.query('UPDATE sgci.external_adapter_state SET qr_data=$2 WHERE order_id=$1 AND qr_data IS NULL', [o.id, checked.qrData]);
+            }
+          }
           await client.query('COMMIT');
         } catch(error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
         if (kind==='QUERY') await this.pool.query('SELECT sgci.consolidate_external_sale($1)',[o.id]);
         result = { status: 'VERIFIED' };
       }
     } catch (error) {
+      if (kind === 'CANCEL' && o.channel === 'POINT' && error instanceof OrdersTransportError && error.receivedStatus !== null) {
+        pointCancelSaw202 = error.receivedStatus === 202;
+      }
       authenticationFailure = error instanceof OrdersTransportError && error.category === 'AUTHENTICATION';
       result = error instanceof OrdersTransportError && error.category === 'RATE_LIMITED' ?
         { status: 'RATE_LIMITED', ...(error.retryAt === undefined ? {} : { retryAt: error.retryAt }) } :
@@ -99,7 +129,8 @@ export class PaymentCommands {
         await client.query('BEGIN');
         const ended = await client.query('UPDATE sgci.external_adapter_state SET lease_token=NULL,lease_until=NULL WHERE order_id=$1 AND lease_token=$2 RETURNING order_id', [o.id, claim.token]);
         if (ended.rowCount) {
-          await client.query('UPDATE sgci.external_command_attempts SET finished_at=$2,result=$3 WHERE id=$1', [claim.token,new Date(this.now()),result.status]);
+          await client.query('UPDATE sgci.external_command_attempts SET finished_at=$2,result=$3,point_cancel_saw_202=$4 WHERE id=$1',
+            [claim.token,new Date(this.now()),result.status,o.channel === 'POINT' ? pointCancelSaw202 : null]);
           if (authenticationFailure) await client.query('UPDATE sgci.external_poll_accounts SET blocked=true WHERE account_id=$1 AND environment=$2', [o.accountId,o.environment]);
           if (kind === 'QUERY') {
             if (claim.budget==='ACTIVE') await finishQueryBudget(client,o,result,this.now(),authenticationFailure);

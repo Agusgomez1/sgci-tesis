@@ -1,12 +1,10 @@
 import type { Page } from '@playwright/test';
-import { test, expect, authData } from './fixtures.ts';
+import { test, expect, authData, submitLogin } from './fixtures.ts';
 
 async function openCatalog(page: Page, password: string, username = 'e2e.admin') {
   await page.goto('/#/productos');
   await expect(page.getByRole('button', { name: 'Ingresar', exact: true })).toBeEnabled();
-  await page.getByLabel('Usuario', { exact: true }).fill(username);
-  await page.getByLabel('Contraseña', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await submitLogin(page, username, password);
   await expect(page.getByRole('heading', { name: 'Productos', exact: true })).toBeVisible();
 }
 async function fields(page: Page, code = 'NUE-01', price = '25,50') {
@@ -77,8 +75,10 @@ test('Cajero consulta solo activos y pierde acceso al detalle que se desactiva',
   await expect(page.getByText('Descripción de prueba', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Editar producto', exact: true })).toHaveCount(0);
   expect((await page.request.post('/api/products', { headers: { Origin: 'http://127.0.0.1:5179' }, data: { code: 'PROHIBIDO', name: 'Prohibido', description: '', price: '1.00', minimumStock: 0 } })).status()).toBe(403);
+  await page.getByRole('button', { name: 'Volver al catálogo' }).click();
+  await expect(page.getByRole('button', { name: 'Ver detalle de ACT-01' })).toBeVisible();
   authData('hide-product');
-  await page.getByRole('button', { name: 'Volver a consultar', exact: true }).click();
+  await page.getByRole('button', { name: 'Ver detalle de ACT-01' }).click();
   await expect(page.getByText(/El producto no está disponible para tu cuenta/)).toBeVisible();
   await expect(page.getByText('Descripción de prueba', { exact: true })).toHaveCount(0);
 });
@@ -122,7 +122,7 @@ test('fallo de lectura y respuesta inválida ocultan la lista anterior y permite
   await expect(page.getByRole('cell', { name: 'ACT-01', exact: true })).toBeVisible();
   let intercepted = 0;
   await page.route('**/api/products?*', route => { intercepted++; return route.fulfill({ json: { products: [], next: 'invalido' } }); });
-  await page.getByRole('button', { name: 'Volver a consultar', exact: true }).click();
+  await page.getByLabel('Buscar en esta tabla').fill('ACT');
   await expect(page.getByText(/No pudimos consultar los productos/)).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
   expect(intercepted).toBe(1);
@@ -131,7 +131,7 @@ test('fallo de lectura y respuesta inválida ocultan la lista anterior y permite
   await page.getByRole('button', { name: 'Volver a consultar', exact: true }).click();
   await expect(page.getByRole('cell', { name: 'ACT-01', exact: true })).toBeVisible();
   await backend.stop();
-  await page.getByRole('button', { name: 'Volver a consultar', exact: true }).click();
+  await page.getByLabel('Buscar en esta tabla').fill('A');
   await expect(page.getByText(/No pudimos consultar los productos/)).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Nuevo producto', exact: true })).toBeDisabled();
@@ -162,9 +162,32 @@ test('sesión revocada en una consulta no conserva datos del catálogo', async (
   await openCatalog(page, credentials.password, 'e2e.cajero');
   await expect(page.getByRole('cell', { name: 'ACT-01', exact: true })).toBeVisible();
   authData('deactivate');
-  await page.getByRole('button', { name: 'Volver a consultar', exact: true }).click();
+  await page.getByLabel('Buscar en esta tabla').fill('A');
   await expect(page.getByText('Volvé a verificar tu acceso al catálogo.')).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
   await page.getByRole('button', { name: 'Verificar sesión', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Ingresar', exact: true })).toBeEnabled();
+});
+
+for (const editing of [false, true]) test('borrador de producto tras revalidar y volver al módulo: ' + (editing ? 'edición' : 'alta'), async ({ page, credentials }) => {
+  authData('products');
+  await openCatalog(page, credentials.password);
+  if (editing) await page.getByRole('button', { name: 'Ver detalle de ACT-01' }).click();
+  await page.getByRole('button', { name: editing ? 'Editar producto' : 'Nuevo producto' }).click();
+  const field = page.getByLabel('Nombre del producto');
+  await field.fill('Propuesta local');
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await expect(field).toHaveCount(0);
+  await page.getByRole('button', { name: 'Verificar sesión' }).click();
+  await expect(field).toHaveValue('Propuesta local');
+  await expect(field).toBeFocused();
+  await page.getByRole('link', { name: 'Inicio', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Panel principal' })).toBeVisible();
+  await page.getByRole('link', { name: 'Productos', exact: true }).click();
+  await expect(field).toHaveValue('Propuesta local');
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await submitLogin(page, 'e2e.admin', credentials.password);
+  await page.getByRole('link', { name: 'Productos', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Nuevo producto' })).toBeEnabled();
+  await expect(field).toHaveCount(0);
 });
